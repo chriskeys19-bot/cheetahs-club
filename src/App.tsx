@@ -7,6 +7,7 @@ import { Shell } from './components/Shell.tsx'
 import { supabase } from './lib/supabase.ts'
 import { ActivitiesPage } from './pages/ActivitiesPage.tsx'
 import { AdminPage } from './pages/AdminPage.tsx'
+import { AnnouncementPreviewFrame, AnnouncementPreviewPage } from './pages/AnnouncementPreviewPage.tsx'
 import { AnnouncementsPage } from './pages/AnnouncementsPage.tsx'
 import { FeedbackPage } from './pages/FeedbackPage.tsx'
 import { DuesPage } from './pages/DuesPage.tsx'
@@ -74,6 +75,11 @@ export default function App() {
           {import.meta.env.DEV ? <Route path="/dev/game-cards" element={<GameCardPreviewPage />} /> : null}
           {import.meta.env.DEV ? <Route path="/dev/sheet-dues" element={<SheetDuesPreviewPage />} /> : null}
           {import.meta.env.DEV ? <Route path="/dev/payment-reports" element={<PaymentReportsPreviewPage />} /> : null}
+          {import.meta.env.DEV ? (
+            <Route element={<AnnouncementPreviewFrame />}>
+              <Route path="/dev/announcements" element={<AnnouncementPreviewPage />} />
+            </Route>
+          ) : null}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/join/:token" element={<JoinPage />} />

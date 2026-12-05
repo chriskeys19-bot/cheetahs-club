@@ -3550,3 +3550,83 @@ textarea.note-field {
 .login-card textarea {
   min-height: 96px;
 }
+
+.field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.field-head label {
+  margin-top: 8px;
+}
+
+.history-fold,
+.history-list,
+.history-month {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.history-fold {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.history-month-label {
+  width: max-content;
+  max-width: 100%;
+  margin: 0;
+  font-size: 1.2rem;
+  letter-spacing: 0.08em;
+  padding-bottom: 4px;
+  border-bottom: 2px solid var(--color-accent);
+}
+
+.history-toggle,
+.history-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px dashed color-mix(in srgb, var(--color-primary) 34%, var(--color-border));
+  background: color-mix(in srgb, var(--color-surface-raised) 78%, var(--color-accent));
+  color: var(--color-primary);
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+
+.history-toggle:hover,
+.history-more:hover,
+.history-toggle[aria-expanded='true'] {
+  border-style: solid;
+  background: color-mix(in srgb, var(--color-accent) 22%, var(--color-surface-raised));
+}
+
+.history-toggle:focus-visible,
+.history-more:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--color-accent) 75%, var(--color-surface-raised));
+  outline-offset: 2px;
+}
+
+@media (min-width: 768px) {
+  .history-toggle,
+  .history-more {
+    width: auto;
+    justify-self: center;
+    min-width: 18rem;
+  }
+}
+
+@container (min-width: 760px) {
+  .card-list.tiles.board-current > :only-child {
+    grid-column: 1 / -1;
+  }
+}
