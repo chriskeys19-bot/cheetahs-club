@@ -1438,6 +1438,11 @@ a.info-card:focus-visible {
   max-width: 100%;
 }
 
+.filter-bar.filter-wrap {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
 .tag,
 .filter-chip,
 .button-quiet {
@@ -2277,6 +2282,60 @@ div.record-select {
 
 .dues-notes {
   margin: 4px 0 0;
+}
+
+.dues-pending {
+  margin-top: 10px;
+  font-weight: 700;
+}
+
+.dues-pending-clause {
+  color: var(--color-accent-ink);
+}
+
+.logged-payments {
+  display: grid;
+  gap: 12px;
+  margin-top: 8px;
+  min-width: 0;
+}
+
+.cover-picks {
+  margin: 8px 0 0;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  min-width: 0;
+}
+
+.cover-picks legend {
+  font-weight: 700;
+  color: var(--color-primary);
+  padding: 0 4px;
+}
+
+.composer .cover-picks .choice {
+  margin-top: 0;
+}
+
+.report-dates {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.report-dates label {
+  display: grid;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+@media (min-width: 640px) {
+  .report-dates {
+    grid-template-columns: 1fr 1fr;
+    max-width: 36rem;
+  }
 }
 
 .ledger-block {

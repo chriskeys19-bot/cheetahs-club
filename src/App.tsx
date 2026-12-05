@@ -10,6 +10,7 @@ import { AdminPage } from './pages/AdminPage.tsx'
 import { AnnouncementsPage } from './pages/AnnouncementsPage.tsx'
 import { FeedbackPage } from './pages/FeedbackPage.tsx'
 import { DuesPage } from './pages/DuesPage.tsx'
+import { PaymentReportsPreviewPage } from './pages/PaymentReportsPreviewPage.tsx'
 import { SheetDuesPreviewPage } from './pages/SheetDuesPreviewPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
 import { MembersPage } from './pages/MembersPage.tsx'
@@ -46,7 +47,8 @@ export default function App() {
     import.meta.env.DEV &&
     (window.location.pathname.startsWith('/dev/stream-states') ||
       window.location.pathname.startsWith('/dev/game-cards') ||
-      window.location.pathname.startsWith('/dev/sheet-dues'))
+      window.location.pathname.startsWith('/dev/sheet-dues') ||
+      window.location.pathname.startsWith('/dev/payment-reports'))
   ) {
     return (
       <BrowserRouter>
@@ -54,6 +56,7 @@ export default function App() {
           <Route path="/dev/stream-states" element={<StreamPreviewPage />} />
           <Route path="/dev/game-cards" element={<GameCardPreviewPage />} />
           <Route path="/dev/sheet-dues" element={<SheetDuesPreviewPage />} />
+          <Route path="/dev/payment-reports" element={<PaymentReportsPreviewPage />} />
         </Routes>
       </BrowserRouter>
     )
@@ -70,6 +73,7 @@ export default function App() {
           {import.meta.env.DEV ? <Route path="/dev/stream-states" element={<StreamPreviewPage />} /> : null}
           {import.meta.env.DEV ? <Route path="/dev/game-cards" element={<GameCardPreviewPage />} /> : null}
           {import.meta.env.DEV ? <Route path="/dev/sheet-dues" element={<SheetDuesPreviewPage />} /> : null}
+          {import.meta.env.DEV ? <Route path="/dev/payment-reports" element={<PaymentReportsPreviewPage />} /> : null}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/join/:token" element={<JoinPage />} />
