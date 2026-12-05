@@ -1,15 +1,18 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 import { RichTextField } from './RichTextField.tsx'
+import { isCalendarDate } from '../lib/announcementWindow.ts'
 import { saveAnnouncement } from '../lib/announcements.ts'
 import { visibleTextLength } from '../lib/richText.ts'
 import type { Announcement } from '../lib/types.ts'
 
 export function AnnouncementForm({
   initial,
+  showRelevantUntil = false,
   onSaved,
   onCancel,
 }: {
   initial: Announcement | null
+  showRelevantUntil?: boolean
   onSaved: () => void
   onCancel: () => void
 }) {
@@ -20,8 +23,11 @@ export function AnnouncementForm({
   const [body, setBody] = useState(initial?.body ?? '')
   const [bodyLength, setBodyLength] = useState(() => visibleTextLength(initial?.body ?? ''))
   const [pinned, setPinned] = useState(initial?.pinned ?? false)
+  const [relevantUntil, setRelevantUntil] = useState(initial?.relevant_until?.slice(0, 10) ?? '')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const untilId = useId()
+  const hintId = useId()
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -34,6 +40,10 @@ export function AnnouncementForm({
       setError('That formatting is too long. Shorten the note.')
       return
     }
+    if (showRelevantUntil && relevantUntil && !isCalendarDate(relevantUntil)) {
+      setError('Use a real relevant-until date, or clear it.')
+      return
+    }
     sending.current = true
     setBusy(true)
     setError(null)
@@ -42,6 +52,8 @@ export function AnnouncementForm({
       title,
       body,
       pinned,
+      relevantUntil: showRelevantUntil ? relevantUntil : null,
+      writeRelevantUntil: showRelevantUntil,
     })
     sending.current = false
     setBusy(false)
@@ -55,6 +67,7 @@ export function AnnouncementForm({
       setBody('')
       setBodyLength(0)
       setPinned(false)
+      setRelevantUntil('')
       setDraft((value) => value + 1)
     }
     onSaved()
@@ -87,6 +100,30 @@ export function AnnouncementForm({
           setBodyLength(length)
         }}
       />
+      {showRelevantUntil ? (
+        <div>
+          <div className="field-head">
+            <label htmlFor={untilId}>Relevant until</label>
+            {relevantUntil ? (
+              <button type="button" className="text-button" onClick={() => setRelevantUntil('')}>
+                Clear
+              </button>
+            ) : null}
+          </div>
+          <input
+            id={untilId}
+            name="relevant_until"
+            type="date"
+            value={relevantUntil}
+            aria-describedby={hintId}
+            onChange={(event) => setRelevantUntil(event.target.value)}
+          />
+          <p id={hintId} className="fine-print">
+            Optional. Last day on the current board. Blank keeps a pin up, keeps a date in the title while that day is
+            still ahead (about three weeks), and keeps other notes for two weeks.
+          </p>
+        </div>
+      ) : null}
       <label className="check-row">
         <input
           type="checkbox"
