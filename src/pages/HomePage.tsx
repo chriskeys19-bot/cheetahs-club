@@ -7,7 +7,8 @@ import { ThisWeek } from '../components/ThisWeek.tsx'
 import { WelcomeQuote } from '../components/WelcomeQuote.tsx'
 import { VenmoPayLink } from '../components/VenmoPayLink.tsx'
 import { loadAnnouncements } from '../lib/announcements.ts'
-import { pacificWeekBounds } from '../lib/format.ts'
+import { leadAnnouncement } from '../lib/announcementWindow.ts'
+import { formatDateOnly, pacificWeekBounds } from '../lib/format.ts'
 import { formatCents } from '../lib/money.ts'
 import { eventsInPacificWeek, isCheetahsLeagueGame, loadSchedule } from '../lib/schedules.ts'
 import { loadSplitwiseHome, type SplitwiseHome } from '../lib/splitwise.ts'
@@ -29,6 +30,7 @@ export function HomePage() {
   const [teams, setTeams] = useState<Team[]>([])
   const [teamError, setTeamError] = useState<string | null>(null)
   const [notice, setNotice] = useState<Announcement | null>(null)
+  const [announcementCount, setAnnouncementCount] = useState(0)
   const [schedule, setSchedule] = useState<ScheduleEvent[]>([])
   const [boardReady, setBoardReady] = useState(false)
   const [boardError, setBoardError] = useState<string | null>(null)
@@ -52,7 +54,9 @@ export function HomePage() {
     let cancelled = false
     Promise.all([loadAnnouncements(), loadSchedule()]).then(([announcements, schedule]) => {
       if (cancelled) return
-      setNotice(announcements.rows[0] ?? null)
+      const now = new Date()
+      setNotice(leadAnnouncement(announcements.rows, now))
+      setAnnouncementCount(announcements.rows.length)
       setSchedule(schedule.rows)
       setBoardError(announcements.error)
       setScheduleError(schedule.error)
@@ -235,12 +239,19 @@ export function HomePage() {
           <article className="info-card">
             <div className="tag-row">
               {notice.pinned ? <span className="tag tag-gold">Pinned</span> : null}
+              {notice.relevant_until ? (
+                <span className="tag tag-sentence">Through {formatDateOnly(notice.relevant_until)}</span>
+              ) : null}
             </div>
             <RichText value={notice.title} as="h3" />
             <RichText value={notice.body} className="clamp" />
           </article>
         ) : null}
-        {boardReady && !notice && !boardError ? <p className="empty-copy">No announcements yet.</p> : null}
+        {boardReady && !notice && !boardError ? (
+          <p className="empty-copy">
+            {announcementCount > 0 ? 'No current announcements. Older notes are on the board.' : 'No announcements yet.'}
+          </p>
+        ) : null}
         {upcoming.length > 0 ? (
           <ul className="card-list tiles">
             {upcoming.map((fixture) => {

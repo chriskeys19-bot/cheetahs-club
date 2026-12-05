@@ -105,6 +105,8 @@ export type Announcement = {
   /** Same member as author_id. The database column is created_by, kept equal by the stamp trigger. */
   created_by: string | null
   pinned: boolean
+  /** Last Pacific calendar day the note stays on the current board. Null when unset or the column is not loaded. */
+  relevant_until: string | null
   created_at: string
   updated_at: string
 }
