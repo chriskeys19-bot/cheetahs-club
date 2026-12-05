@@ -215,6 +215,7 @@ export function SheetDuesView({
   duesLink,
   wrongLink,
   invalidLink,
+  balanceActions = null,
   absentLabel = 'Your name is not on the latest club sheet. A captain can link the sheet name to you.',
   headingId = 'sheet-dues-heading',
 }: {
@@ -238,6 +239,7 @@ export function SheetDuesView({
   duesLink: string | null
   wrongLink: boolean
   invalidLink: boolean
+  balanceActions?: ReactNode
   absentLabel?: string
   headingId?: string
 }) {
@@ -314,6 +316,7 @@ export function SheetDuesView({
               <strong>{duesBalanceStat(ledger.balanceDueCents).value}</strong>
             </li>
           </ul>
+          {balanceActions}
           <DuesStandingLine ledger={ledger} />
           <p className="fine-print">
             This is the sheet total. A negative number is what you owe the club. A positive number is a credit.

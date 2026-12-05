@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/useAuth.ts'
 import { onAccessChanged, pendingAccessCount } from '../lib/access.ts'
+import { onDuesResponsesChanged, openClarificationCount } from '../lib/duesResponseStore.ts'
 import { canManageClub, displayName, roleLabel } from '../lib/types.ts'
 import { CopySignupLink } from './CopySignupLink.tsx'
 import { Crest } from './Crest.tsx'
@@ -15,7 +16,9 @@ export function Shell() {
   const navigate = useNavigate()
   const location = useLocation()
   const staff = canManageClub(profile?.role)
+  const isAdmin = profile?.role === 'admin'
   const [accessCount, setAccessCount] = useState(0)
+  const [clarificationCount, setClarificationCount] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -35,6 +38,24 @@ export function Shell() {
       unsubscribe()
     }
   }, [staff, location.pathname])
+
+  useEffect(() => {
+    if (!isAdmin) return
+    let cancelled = false
+    const load = () => {
+      void openClarificationCount().then((count) => {
+        if (!cancelled) setClarificationCount(count)
+      })
+    }
+    load()
+    const unsubscribe = onDuesResponsesChanged(() => {
+      if (!cancelled) load()
+    })
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [isAdmin, location.pathname])
 
   const email = session?.user.email ?? null
   const name = displayName(profile, email)
@@ -88,7 +109,15 @@ export function Shell() {
           <NavLink to="/schedules">Schedules</NavLink>
           <NavLink to="/streams">Streams</NavLink>
           <NavLink to="/polls">Polls</NavLink>
-          <NavLink to="/dues">Dues</NavLink>
+          <NavLink
+            to="/dues"
+            aria-label={isAdmin && clarificationCount > 0 ? `Dues, ${clarificationCount} clarifications` : 'Dues'}
+          >
+            Dues
+            {isAdmin && clarificationCount > 0 ? (
+              <span className="nav-count">{clarificationCount > 99 ? '99+' : clarificationCount}</span>
+            ) : null}
+          </NavLink>
           <NavLink to="/feedback">Feedback</NavLink>
           {staff ? <NavLink to="/invites">Invites</NavLink> : null}
           {staff ? (

@@ -1438,6 +1438,11 @@ a.info-card:focus-visible {
   max-width: 100%;
 }
 
+.filter-bar.filter-wrap {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
 .tag,
 .filter-chip,
 .button-quiet {
@@ -2277,6 +2282,94 @@ div.record-select {
 
 .dues-notes {
   margin: 4px 0 0;
+}
+
+.preview-dues-nav {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 12px;
+  padding: 0 12px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+}
+
+.preview-dues-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  color: var(--color-link);
+  border-bottom: 3px solid var(--color-nav-accent);
+}
+
+.dues-response {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  min-width: 0;
+}
+
+.dues-response-status {
+  margin: 0;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.dues-response-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.dues-response-actions .button {
+  width: 100%;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.dues-response-actions .button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.cover-picks {
+  margin: 8px 0 0;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  min-width: 0;
+}
+
+.cover-picks legend {
+  font-weight: 700;
+  color: var(--color-primary);
+  padding: 0 4px;
+}
+
+.composer .cover-picks .choice {
+  margin-top: 0;
+}
+
+.report-dates {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.report-dates label {
+  display: grid;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+@media (min-width: 640px) {
+  .report-dates {
+    grid-template-columns: 1fr 1fr;
+    max-width: 36rem;
+  }
 }
 
 .ledger-block {

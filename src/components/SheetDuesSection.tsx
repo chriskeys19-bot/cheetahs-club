@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
+import { coverChoices, duesResponsesUnavailableMessage, type PlayerResponse } from '../lib/duesResponses.ts'
+import { loadPlayerResponses, savePlayerResponse, undoPlayerResponse } from '../lib/duesResponseStore.ts'
 import { buildPlayerLedger, duesUrl, zelleMemo, type LedgerExpense } from '../lib/sheetLedger.ts'
 import { loadSheetMember, syncFinanceSheet, type SheetMemberDesk } from '../lib/sheetDues.ts'
+import { DuesBalanceActions } from './DuesBalanceActions.tsx'
 import { SheetDuesView } from './SheetDuesView.tsx'
 
 const emptyDesk: SheetMemberDesk = {
@@ -41,6 +44,10 @@ export function SheetDuesSection({
   const [refreshing, setRefreshing] = useState(false)
   const [refreshError, setRefreshError] = useState<string | null>(null)
   const [token, setToken] = useState(0)
+  const [responses, setResponses] = useState<PlayerResponse[]>([])
+  const [responsesReady, setResponsesReady] = useState(false)
+  const [responsesUnavailable, setResponsesUnavailable] = useState(false)
+  const [responsesError, setResponsesError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancel = false
@@ -54,6 +61,20 @@ export function SheetDuesSection({
       cancel = true
     }
   }, [memberId, staff, token])
+
+  useEffect(() => {
+    let cancel = false
+    loadPlayerResponses(memberId).then((result) => {
+      if (cancel) return
+      setResponses(result.responses)
+      setResponsesUnavailable(result.unavailable)
+      setResponsesError(result.error)
+      setResponsesReady(true)
+    })
+    return () => {
+      cancel = true
+    }
+  }, [memberId, token])
 
   const rosterName = desk.roster.find((row) => row.id === memberId)?.fullName ?? null
   const memberName = viewingSelf ? selfName : rosterName
@@ -71,6 +92,8 @@ export function SheetDuesSection({
     memo: row.memo,
   }))
   const origin = typeof window === 'undefined' ? 'https://cheetahs-club.pages.dev' : window.location.origin
+  const memoText = zelleMemo(memberName, desk.memo?.memoToken ?? null, desk.settings.reminderMmdd)
+  const showBalanceActions = Boolean(ledger && (ledger.state === 'paid' || ledger.state === 'owed'))
 
   async function onRefresh() {
     if (refreshing) return
@@ -102,7 +125,31 @@ export function SheetDuesSection({
       syncSource={desk.meta?.syncSource ?? null}
       syncError={desk.status?.syncError ?? null}
       zelleEmail={desk.settings.zelleEmail}
-      memo={zelleMemo(memberName, desk.memo?.memoToken ?? null, desk.settings.reminderMmdd)}
+      memo={memoText}
+      balanceActions={
+        loading || !showBalanceActions || !ledger ? null : (
+          <DuesBalanceActions
+            responses={responses}
+            ready={responsesReady}
+            unavailable={responsesUnavailable}
+            unavailableMessage={duesResponsesUnavailableMessage(staff)}
+            error={responsesError}
+            canAct={viewingSelf && !responsesUnavailable}
+            balanceCents={ledger.balanceDueCents}
+            choices={coverChoices(ledger, expenses)}
+            onSave={async (draft, openId) => {
+              const message = await savePlayerResponse(draft, openId)
+              if (!message) setToken((value) => value + 1)
+              return message
+            }}
+            onUndo={async (id) => {
+              const message = await undoPlayerResponse(id)
+              if (!message) setToken((value) => value + 1)
+              return message
+            }}
+          />
+        )
+      }
       showSync={isAdmin}
       refreshing={refreshing}
       refreshError={refreshError}
