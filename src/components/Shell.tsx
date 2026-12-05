@@ -3,19 +3,32 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/useAuth.ts'
 import { onAccessChanged, pendingAccessCount } from '../lib/access.ts'
 import { onDuesResponsesChanged, openClarificationCount } from '../lib/duesResponseStore.ts'
+import { showsStaffTools } from '../lib/guardians.ts'
 import { canManageClub, displayName, roleLabel } from '../lib/types.ts'
 import { CopySignupLink } from './CopySignupLink.tsx'
 import { Crest } from './Crest.tsx'
 import { InstagramLink } from './InstagramLink.tsx'
+import { ChildSwitcher } from './ChildSwitcher.tsx'
 import { RoleBadge } from './RoleBadge.tsx'
 import { RoleSwitcher } from './RoleSwitcher.tsx'
 import { StreamsProvider } from './StreamsProvider.tsx'
+import { useViewing } from './viewing-context.ts'
+import { ViewingProvider } from './ViewingProvider.tsx'
 
 export function Shell() {
+  return (
+    <ViewingProvider>
+      <ShellFrame />
+    </ViewingProvider>
+  )
+}
+
+function ShellFrame() {
   const { session, profile, accountProfile, viewRole, setViewRole, canSwitchRole, signOut } = useAuth()
+  const viewing = useViewing()
   const navigate = useNavigate()
   const location = useLocation()
-  const staff = canManageClub(profile?.role)
+  const staff = showsStaffTools(profile?.role, accountProfile) && canManageClub(profile?.role)
   const isAdmin = profile?.role === 'admin'
   const [accessCount, setAccessCount] = useState(0)
   const [clarificationCount, setClarificationCount] = useState(0)
@@ -59,6 +72,14 @@ export function Shell() {
 
   const email = session?.user.email ?? null
   const name = displayName(profile, email)
+  const switchOptions = viewing.wards.length
+    ? [
+        ...(viewing.selfIsPlayer && session?.user.id
+          ? [{ id: session.user.id, label: accountProfile?.full_name?.trim() || 'Myself' }]
+          : []),
+        ...viewing.wards.map((ward) => ({ id: ward.id, label: ward.fullName })),
+      ]
+    : []
 
   async function onSignOut() {
     setBusy(true)
@@ -87,9 +108,17 @@ export function Shell() {
           <InstagramLink />
         </div>
         <div className="topbar-user">
+          <ChildSwitcher
+            placement="header"
+            subjectId={viewing.subjectId}
+            options={switchOptions}
+            onChange={viewing.setSubjectId}
+          />
           <RoleSwitcher placement="header" />
           <div className="identity">
-            <span className="identity-name">{name}</span>
+            <NavLink to="/profile" className="identity-name">
+              {name}
+            </NavLink>
             <span className="identity-email">{email}</span>
           </div>
           <RoleBadge role={profile?.role ?? null} />
@@ -100,6 +129,12 @@ export function Shell() {
       </header>
       <nav className="shell-nav" aria-label="Clubhouse">
         <RoleSwitcher placement="menu" />
+        <ChildSwitcher
+          placement="menu"
+          subjectId={viewing.subjectId}
+          options={switchOptions}
+          onChange={viewing.setSubjectId}
+        />
         <div className="shell-nav-links">
           <NavLink to="/" end>
             Home
@@ -119,6 +154,7 @@ export function Shell() {
             ) : null}
           </NavLink>
           <NavLink to="/feedback">Feedback</NavLink>
+          {staff ? <NavLink to="/admin/members">Members</NavLink> : null}
           {staff ? <NavLink to="/invites">Invites</NavLink> : null}
           {staff ? (
             <NavLink to="/access" aria-label={accessCount > 0 ? `Access requests, ${accessCount} waiting` : 'Access requests'}>

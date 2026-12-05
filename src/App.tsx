@@ -15,6 +15,7 @@ import { PaymentReportsPreviewPage } from './pages/PaymentReportsPreviewPage.tsx
 import { SheetDuesPreviewPage } from './pages/SheetDuesPreviewPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
 import { MembersPage } from './pages/MembersPage.tsx'
+import { ProfilePage } from './pages/ProfilePage.tsx'
 import { InvitesPage } from './pages/InvitesPage.tsx'
 import { AuthCallbackPage } from './pages/AuthCallbackPage.tsx'
 import { AccessPage } from './pages/AccessPage.tsx'
@@ -25,6 +26,7 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage.tsx'
 import { PollsPage } from './pages/PollsPage.tsx'
 import { SchedulesPage } from './pages/SchedulesPage.tsx'
 import { GameCardPreviewPage } from './pages/GameCardPreviewPage.tsx'
+import { GuardianPreviewPage } from './pages/GuardianPreviewPage.tsx'
 import { StreamPreviewPage } from './pages/StreamPreviewPage.tsx'
 import { StreamsPage } from './pages/StreamsPage.tsx'
 import { SetupNotice } from './pages/SetupNotice.tsx'
@@ -49,7 +51,8 @@ export default function App() {
     (window.location.pathname.startsWith('/dev/stream-states') ||
       window.location.pathname.startsWith('/dev/game-cards') ||
       window.location.pathname.startsWith('/dev/sheet-dues') ||
-      window.location.pathname.startsWith('/dev/payment-reports'))
+      window.location.pathname.startsWith('/dev/payment-reports') ||
+      window.location.pathname.startsWith('/dev/guardians'))
   ) {
     return (
       <BrowserRouter>
@@ -58,6 +61,7 @@ export default function App() {
           <Route path="/dev/game-cards" element={<GameCardPreviewPage />} />
           <Route path="/dev/sheet-dues" element={<SheetDuesPreviewPage />} />
           <Route path="/dev/payment-reports" element={<PaymentReportsPreviewPage />} />
+          <Route path="/dev/guardians" element={<GuardianPreviewPage />} />
         </Routes>
       </BrowserRouter>
     )
@@ -75,6 +79,7 @@ export default function App() {
           {import.meta.env.DEV ? <Route path="/dev/game-cards" element={<GameCardPreviewPage />} /> : null}
           {import.meta.env.DEV ? <Route path="/dev/sheet-dues" element={<SheetDuesPreviewPage />} /> : null}
           {import.meta.env.DEV ? <Route path="/dev/payment-reports" element={<PaymentReportsPreviewPage />} /> : null}
+          {import.meta.env.DEV ? <Route path="/dev/guardians" element={<GuardianPreviewPage />} /> : null}
           {import.meta.env.DEV ? (
             <Route element={<AnnouncementPreviewFrame />}>
               <Route path="/dev/announcements" element={<AnnouncementPreviewPage />} />
@@ -98,6 +103,7 @@ export default function App() {
               <Route path="/dues" element={<DuesPage />} />
               <Route path="/dues/:memberId" element={<DuesPage />} />
               <Route path="/feedback" element={<FeedbackPage />} />
+              <Route path="/profile" element={<ProfilePage />} />
               <Route path="/admin" element={<AdminPage />} />
               <Route path="/admin/members" element={<MembersPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />

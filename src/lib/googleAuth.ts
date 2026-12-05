@@ -19,10 +19,18 @@ export type GoogleFinishStatus =
   | 'no_profile'
   | 'error'
 
+export type StoredSignupLink = {
+  playerId: string | null
+  code: string | null
+  relationship: 'parent' | 'guardian'
+}
+
 export type StoredSignup = {
   teamIds: string[]
   note: string
   fullName: string
+  accountKind: 'player' | 'parent'
+  links: StoredSignupLink[]
 }
 
 export type GoogleFinishResult = {
@@ -75,12 +83,32 @@ export function clearInviteToken(): void {
   localStorage.removeItem(INVITE_KEY)
 }
 
+function cleanStoredLinks(value: unknown): StoredSignupLink[] {
+  if (!Array.isArray(value)) return []
+  const links: StoredSignupLink[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue
+    const row = item as { playerId?: unknown; code?: unknown; relationship?: unknown }
+    const playerId = typeof row.playerId === 'string' && TEAM_ID_PATTERN.test(row.playerId) ? row.playerId.toLowerCase() : null
+    const code = typeof row.code === 'string' && /^[A-HJ-NP-Z2-9]{6}$/.test(row.code) ? row.code : null
+    if (!playerId && !code) continue
+    links.push({
+      playerId,
+      code,
+      relationship: row.relationship === 'guardian' ? 'guardian' : 'parent',
+    })
+  }
+  return links.slice(0, 8)
+}
+
 export function rememberSignup(value: StoredSignup): void {
   const teamIds = value.teamIds.map((id) => id.trim().toLowerCase()).filter((id) => TEAM_ID_PATTERN.test(id))
   const payload = JSON.stringify({
     teamIds,
     note: value.note.slice(0, 500),
     fullName: value.fullName.slice(0, 80),
+    accountKind: value.accountKind === 'parent' ? 'parent' : 'player',
+    links: cleanStoredLinks(value.links),
     at: Date.now(),
   })
   sessionStorage.setItem(SIGNUP_KEY, payload)
@@ -91,15 +119,28 @@ export function readSignup(): StoredSignup | null {
   const raw = sessionStorage.getItem(SIGNUP_KEY) ?? localStorage.getItem(SIGNUP_KEY)
   if (!raw) return null
   try {
-    const parsed = JSON.parse(raw) as { teamIds?: unknown; note?: unknown; fullName?: unknown; at?: unknown }
+    const parsed = JSON.parse(raw) as {
+      teamIds?: unknown
+      note?: unknown
+      fullName?: unknown
+      at?: unknown
+      accountKind?: unknown
+      links?: unknown
+    }
     if (typeof parsed.at !== 'number' || Date.now() - parsed.at > INVITE_MAX_AGE_MS) return null
-    if (!Array.isArray(parsed.teamIds)) return null
-    const teamIds = parsed.teamIds.filter((id): id is string => typeof id === 'string' && TEAM_ID_PATTERN.test(id))
-    if (teamIds.length < 1) return null
+    const accountKind = parsed.accountKind === 'parent' ? 'parent' : 'player'
+    const links = cleanStoredLinks(parsed.links)
+    const teamIds = Array.isArray(parsed.teamIds)
+      ? parsed.teamIds.filter((id): id is string => typeof id === 'string' && TEAM_ID_PATTERN.test(id))
+      : []
+    if (accountKind === 'player' && teamIds.length < 1) return null
+    if (accountKind === 'parent' && links.length < 1) return null
     return {
       teamIds,
       note: typeof parsed.note === 'string' ? parsed.note : '',
       fullName: typeof parsed.fullName === 'string' ? parsed.fullName : '',
+      accountKind,
+      links,
     }
   } catch {
     return null
@@ -196,7 +237,19 @@ export async function finishGoogleSignIn(token: string | null): Promise<GoogleFi
       body: JSON.stringify({
         ...(token ? { token } : {}),
         ...(signup
-          ? { signup: { team_ids: signup.teamIds, note: signup.note, full_name: signup.fullName } }
+          ? {
+              signup: {
+                team_ids: signup.teamIds,
+                note: signup.note,
+                full_name: signup.fullName,
+                account_kind: signup.accountKind,
+                links: signup.links.map((link) => ({
+                  player_id: link.playerId,
+                  code: link.code,
+                  relationship: link.relationship,
+                })),
+              },
+            }
           : {}),
       }),
     })

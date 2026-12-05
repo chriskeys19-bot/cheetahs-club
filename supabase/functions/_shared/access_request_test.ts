@@ -50,6 +50,33 @@ test('signup input keeps a valid request and drops a bad one', () => {
   )
 })
 
+test('a parent signup can name players without picking a side', () => {
+  const parsed = parseSignupInput({
+    email: 'parent@club.test',
+    full_name: 'Priya Shah',
+    password: 'long-enough',
+    account_kind: 'parent',
+    team_ids: [],
+    links: [{ player_id: ALPHA, relationship: 'parent' }, { code: 'k7np2q', relationship: 'guardian' }],
+  })
+  assert.equal(parsed.ok, true)
+  if (!parsed.ok) return
+  assert.equal(parsed.value.accountKind, 'parent')
+  assert.deepEqual(parsed.value.teamIds, [])
+  assert.equal(parsed.value.links.length, 2)
+  assert.equal(parsed.value.links[1]?.code, 'K7NP2Q')
+  assert.equal(
+    parseSignupInput({
+      email: 'parent@club.test',
+      full_name: 'Priya Shah',
+      password: 'long-enough',
+      account_kind: 'parent',
+      links: [],
+    }).ok,
+    false,
+  )
+})
+
 test('a google signup choice needs real side ids and an optional note', () => {
   const parsed = parseSignupChoice({ team_ids: [BETA, ALPHA], note: '', full_name: 'Ada Lovelace' })
   assert.equal(parsed.ok, true)

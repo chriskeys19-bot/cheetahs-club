@@ -8,7 +8,7 @@ import {
   sheetReadBody,
   type FinanceSource,
 } from './logic.ts'
-import type { NameMap, RosterPerson } from '../../../src/lib/sheetLedger.ts'
+import { includeInDuesRoster, type NameMap, type RosterPerson } from '../../../src/lib/sheetLedger.ts'
 
 // Copies the winter finance sheet into RLS-safe tables. The browser never
 // talks to Google. pg_cron POSTs with x-finance-sync, and an admin can POST
@@ -105,21 +105,25 @@ function safeError(message: string, secret: string): string {
 }
 
 async function loadPeople(admin: AdminClient): Promise<{ roster: RosterPerson[]; maps: NameMap[] } | null> {
-  const [profiles, maps] = await Promise.all([
-    admin.from('profiles').select('id, full_name').limit(1000),
-    admin.from('sheet_name_map').select('sheet_key, profile_id').limit(500),
-  ])
+  let profiles = await admin.from('profiles').select('id, full_name, is_player').limit(1000)
+  if (profiles.error && /is_player/i.test(profiles.error.message)) {
+    profiles = await admin.from('profiles').select('id, full_name').limit(1000)
+  }
+  const maps = await admin.from('sheet_name_map').select('sheet_key, profile_id').limit(500)
   if (profiles.error || maps.error) return null
   const roster: RosterPerson[] = []
   if (Array.isArray(profiles.data)) {
     for (const row of profiles.data) {
       if (!row || typeof row !== 'object') continue
-      const record = row as { id?: unknown; full_name?: unknown }
+      const record = row as { id?: unknown; full_name?: unknown; is_player?: unknown }
       if (typeof record.id !== 'string') continue
-      roster.push({
+      const person: RosterPerson = {
         id: record.id,
         fullName: typeof record.full_name === 'string' ? record.full_name : null,
-      })
+        isPlayer: record.is_player === false ? false : undefined,
+      }
+      if (!includeInDuesRoster(person)) continue
+      roster.push(person)
     }
   }
   const nameMaps: NameMap[] = []

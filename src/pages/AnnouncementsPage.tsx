@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/useAuth.ts'
+import { useViewing } from '../components/viewing-context.ts'
+import { announcementMatchesTeams } from '../lib/guardians.ts'
+import { loadTeams } from '../lib/teams.ts'
 import { AnnouncementBoard } from '../components/AnnouncementBoard.tsx'
 import { AnnouncementForm } from '../components/AnnouncementForm.tsx'
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx'
@@ -10,6 +13,8 @@ import { canEditItem, canManageClub, type Announcement } from '../lib/types.ts'
 
 export function AnnouncementsPage() {
   const { session, profile, profileReady } = useAuth()
+  const viewing = useViewing()
+  const [teams, setTeams] = useState<{ id: string; name: string; slug: string }[]>([])
   const staff = canManageClub(profile?.role)
   const userId = session?.user.id ?? null
   const [rows, setRows] = useState<Announcement[] | null>(null)
@@ -24,6 +29,16 @@ export function AnnouncementsPage() {
   function canEdit(row: Announcement) {
     return canEditItem(profile?.role, userId, row.created_by)
   }
+
+  useEffect(() => {
+    let cancelled = false
+    loadTeams().then(({ teams: next }) => {
+      if (!cancelled) setTeams(next)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -77,6 +92,11 @@ export function AnnouncementsPage() {
     setToken((value) => value + 1)
   }
 
+  const childTeams = teams.filter((team) => viewing.teamIds.includes(team.id))
+  const shown = !viewing.viewingChild || !rows
+    ? rows
+    : rows.filter((row) => announcementMatchesTeams(row.title, row.body, childTeams))
+
   return (
     <div className="page">
       <header className="page-intro">
@@ -86,6 +106,9 @@ export function AnnouncementsPage() {
           Club-wide notes from captains and admins. The board opens on what is still useful. Older notes stay available
           when you ask for them.
         </p>
+        {viewing.viewingChild ? (
+          <p className="fine-print">Showing notes that name {viewing.subjectName ?? 'this player'}’s side.</p>
+        ) : null}
       </header>
       <RoleNote ready={profileReady} restricted={!staff}>
         Captains and admins post announcements. You can edit or delete a note you posted.
@@ -101,7 +124,7 @@ export function AnnouncementsPage() {
           />
         ) : null}
         <AnnouncementBoard
-          rows={rows}
+          rows={shown}
           error={error}
           now={now}
           canEdit={canEdit}

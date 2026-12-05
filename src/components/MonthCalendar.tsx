@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../auth/useAuth.ts'
+import { useViewing } from './viewing-context.ts'
+import { loadTeams } from '../lib/teams.ts'
 import {
   CALENDAR_KINDS,
   CALENDAR_KIND_LABEL,
@@ -32,7 +34,9 @@ function Chevron({ direction }: { direction: 'left' | 'right' }) {
 
 export function MonthCalendar({ revision }: { revision: number }) {
   const { session } = useAuth()
+  const viewing = useViewing()
   const userId = session?.user.id ?? null
+  const [childSides, setChildSides] = useState<string[]>([])
   const [today, setToday] = useState(() => pacificDateInput())
   const [cursor, setCursor] = useState(() => civilMonth(pacificDateInput()) ?? { year: 2026, month: 11 })
   const [selected, setSelected] = useState(() => pacificDateInput())
@@ -41,7 +45,28 @@ export function MonthCalendar({ revision }: { revision: number }) {
   const [error, setError] = useState<string | null>(null)
   const requestKey = `${cursor.year}-${cursor.month}-${revision}-${userId ?? ''}`
   const loading = Boolean(userId) && loadedKey !== requestKey
-  const visibleItems = loadedKey === requestKey ? items : []
+  useEffect(() => {
+    if (!viewing.viewingChild) return
+    let cancelled = false
+    loadTeams().then(({ teams }) => {
+      if (cancelled) return
+      setChildSides(
+        teams
+          .filter((team) => viewing.teamIds.includes(team.id))
+          .map((team) => team.name.replace(/^Cheetahs /, '')),
+      )
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [viewing.viewingChild, viewing.teamIds])
+
+  const loadedItems = loadedKey === requestKey ? items : []
+  const visibleItems = viewing.viewingChild
+    ? loadedItems.filter(
+        (item) => !item.sideLabel || item.sideLabel === 'Club-wide' || childSides.includes(item.sideLabel),
+      )
+    : loadedItems
 
   useEffect(() => {
     if (!userId) return

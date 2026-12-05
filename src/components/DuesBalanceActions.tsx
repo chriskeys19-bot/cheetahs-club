@@ -116,6 +116,9 @@ export function DuesBalanceActions({
       <p className="fine-print">
         Balance {formatCents(balanceCents)}. Paid and Need clarification do not change this number.
       </p>
+      {current?.actorName && current.actedBy && current.actedBy !== current.profileId ? (
+        <p className="fine-print">Marked by {current.actorName}.</p>
+      ) : null}
       {current?.kind === 'paid' ? <p className="dues-response-status">{paidWaitingText(current.updatedAt)}</p> : null}
       {current?.kind === 'clarification' ? (
         <p className="dues-response-status">{clarificationWaitingText(current.updatedAt)}</p>

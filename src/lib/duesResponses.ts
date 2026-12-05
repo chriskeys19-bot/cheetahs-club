@@ -45,6 +45,8 @@ export type PlayerResponse = {
   updatedAt: string
   reviewedBy: string | null
   reviewedAt: string | null
+  actedBy?: string | null
+  actorName?: string | null
 }
 
 export type ResponseDraft = {
@@ -339,6 +341,8 @@ export function parsePlayerResponses(value: unknown): PlayerResponse[] {
       updatedAt: row.updated_at,
       reviewedBy: typeof row.reviewed_by === 'string' ? row.reviewed_by : null,
       reviewedAt: typeof row.reviewed_at === 'string' ? row.reviewed_at : null,
+      actedBy: typeof row.acted_by === 'string' ? row.acted_by : null,
+      actorName: null,
     })
   }
   return rows

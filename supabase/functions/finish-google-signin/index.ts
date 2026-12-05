@@ -291,10 +291,41 @@ Deno.serve(async (req: Request) => {
       const named = await admin.from('profiles').update({ full_name: signup.fullName }).eq('id', user.id)
       if (named.error) console.error('signup name was not saved', named.error.code)
     }
+    let teamIds = signup.teamIds
+    let note = signup.note
+    if (signup.accountKind === 'parent') {
+      const registered = await admin.rpc('register_parent_signup', {
+        p_user_id: user.id,
+        p_links: signup.links.map((link) => ({
+          player_id: link.playerId,
+          code: link.code,
+          relationship: link.relationship,
+        })),
+      })
+      if (registered.error) {
+        console.error('parent signup was not saved', registered.error.code ?? 'empty')
+        const removed = await admin.auth.admin.deleteUser(user.id)
+        if (removed.error) console.error('google user delete failed', removed.error.message)
+        const missing = /schema cache|register_parent_signup|does not exist/i.test(registered.error.message ?? '')
+        return json(req, 200, {
+          status: 'invite_unusable',
+          message: missing
+            ? 'Parent accounts are not available yet. Ask a captain, or sign up as a player.'
+            : 'Choose the player you are signing up for.',
+        })
+      }
+      const body = registered.data as { team_ids?: unknown; player_names?: unknown } | null
+      teamIds = Array.isArray(body?.team_ids) ? body.team_ids.filter((id): id is string => typeof id === 'string') : []
+      const names = Array.isArray(body?.player_names)
+        ? body.player_names.filter((name): name is string => typeof name === 'string')
+        : []
+      const prefix = names.length > 0 ? `Parent/guardian of ${names.join(', ')}.` : 'Parent/guardian.'
+      note = [prefix, note].filter((part) => part && part.trim()).join(' ').slice(0, 500)
+    }
     const recorded = await admin.rpc('create_access_request', {
       p_user_id: user.id,
-      p_note: signup.note,
-      p_team_ids: signup.teamIds,
+      p_note: note,
+      p_team_ids: teamIds,
     })
     const row = Array.isArray(recorded.data) ? recorded.data[0] : recorded.data
     const requestId = row && typeof row === 'object' && typeof (row as { id?: unknown }).id === 'string' ? (row as { id: string }).id : null

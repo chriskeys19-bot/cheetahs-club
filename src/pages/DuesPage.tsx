@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 import { useAuth } from '../auth/useAuth.ts'
+import { useViewing } from '../components/viewing-context.ts'
 import { AssessDuesForm } from '../components/AssessDuesForm.tsx'
 import { ExpenseForm } from '../components/ExpenseForm.tsx'
 import { RoleNote } from '../components/RoleNote.tsx'
@@ -77,6 +78,8 @@ export function DuesPage() {
   const isAdmin = accountProfile?.role === 'admin'
   const sheetAdmin = profile?.role === 'admin'
   const userId = session?.user.id ?? null
+  const viewing = useViewing()
+  const duesUserId = viewing.viewingChild && viewing.subjectId ? viewing.subjectId : userId
   const memberParam = useParams().memberId
   const [view, setView] = useState<DuesView>(() => {
     const id = decodeURIComponent(window.location.hash.replace(/^#/, ''))
@@ -112,7 +115,7 @@ export function DuesPage() {
   useEffect(() => {
     if (!profileReady || !userId) return
     const gate = { current: false }
-    loadDuesDesk({ userId, staff }).then((result) => {
+    loadDuesDesk({ userId: duesUserId ?? userId, staff }).then((result) => {
       if (gate.current) return
       setDesk((current) => (result.error && current ? current : result.desk))
       setError(result.error)
@@ -120,7 +123,7 @@ export function DuesPage() {
     return () => {
       gate.current = true
     }
-  }, [profileReady, userId, staff, token])
+  }, [profileReady, userId, duesUserId, staff, token])
 
   useEffect(() => {
     if (!profileReady || !userId) return
@@ -244,11 +247,11 @@ export function DuesPage() {
 
   const requestedId = memberIdFromParam(memberParam)
   const invalidMemberLink = Boolean(memberParam) && !requestedId
-  const viewingOther = Boolean(staff && requestedId && requestedId !== userId)
-  const sheetMemberId = viewingOther && requestedId ? requestedId : userId
+  const viewingOther = Boolean(staff && requestedId && requestedId !== userId && requestedId !== duesUserId)
+  const sheetMemberId = viewingOther && requestedId ? requestedId : duesUserId
   const wrongLink = Boolean(requestedId && userId && requestedId !== userId && !staff)
   const payments = desk?.payments ?? []
-  const mine = sortMine((desk?.assessments ?? []).filter((row) => row.member_id === userId))
+  const mine = sortMine((desk?.assessments ?? []).filter((row) => row.member_id === duesUserId))
   const myOpen = mine.reduce((sum, row) => {
     if (row.status !== 'open') return sum
     return sum + amountStillOpen(row.amount, tallyPayments(payments, row.id).confirmed)
@@ -359,8 +362,9 @@ export function DuesPage() {
           memberId={sheetMemberId}
           staff={staff}
           isAdmin={sheetAdmin}
-          selfName={profile?.full_name ?? null}
-          viewingSelf={!viewingOther}
+          selfName={viewing.viewingChild ? viewing.subjectName : profile?.full_name ?? null}
+          viewingSelf={!viewingOther && !viewing.viewingChild}
+          canRespond={!viewingOther && (!viewing.viewingChild || !viewing.unavailable)}
           wrongLink={wrongLink}
           invalidLink={invalidMemberLink}
         />

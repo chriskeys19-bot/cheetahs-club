@@ -2,12 +2,16 @@ import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../auth/useAuth.ts'
 import { AdminNav } from '../components/AdminNav.tsx'
+import { GuardianDesk } from '../components/GuardianDesk.tsx'
 import { SearchField } from '../components/SearchField.tsx'
 import { ResetPasswordDialog, type ResetMember } from '../components/ResetPasswordDialog.tsx'
 import { RoleNote } from '../components/RoleNote.tsx'
 import { compareMembers, loadMembers, setMemberRole } from '../lib/members.ts'
 import { filterByQuery } from '../lib/search.ts'
+import type { ChosenPlayer } from '../lib/guardians.ts'
+import type { MemberHit } from '../lib/guardianStore.ts'
 import {
+  canManageClub,
   displayName,
   isAssignableRole,
   isClubRole,
@@ -36,6 +40,8 @@ export function MembersPage() {
   const [rowError, setRowError] = useState<{ id: string; message: string } | null>(null)
   const [query, setQuery] = useState('')
   const [resetTarget, setResetTarget] = useState<ResetMember | null>(null)
+  const [preset, setPreset] = useState<{ guardian: MemberHit | null; player: ChosenPlayer | null } | null>(null)
+  const staff = canManageClub(profile?.role)
   const [toast, setToast] = useState<{ id: number; tone: 'success' | 'error'; message: string } | null>(null)
 
   useEffect(() => {
@@ -105,10 +111,12 @@ export function MembersPage() {
         <h1>Members</h1>
         <p className="lede">
           Everyone with a Cheetahs account. Join links still create players. An admin can switch a
-          player to captain, or a captain back to player, and can send a password reset.
+          player to captain, or a captain back to player, and can send a password reset. Captains and
+          admins approve parent links here.
         </p>
       </header>
       {isAdmin ? <AdminNav /> : null}
+      {staff ? <GuardianDesk isAdmin={Boolean(isAdmin)} preset={preset} /> : null}
       <section className="panel" aria-labelledby="members-heading">
         {profileError ? (
           <p className="banner banner-error" role="alert">
@@ -168,8 +176,12 @@ export function MembersPage() {
                         <div className="member-identity">
                           <p className="team-name">{name}</p>
                           <p className="fine-print member-email">{member.email ?? 'No email on the account'}</p>
+                          {member.player_code ? <p className="fine-print">Player code {member.player_code}</p> : null}
                         </div>
                         <span className={roleTagClass(member.role)}>{roleLabel(member.role)}</span>
+                        {member.is_player === false ? <span className="tag tag-gold">Parent only</span> : null}
+                        {member.is_guardian && member.is_player !== false ? <span className="tag">Also a parent</span> : null}
+                        {member.managed ? <span className="tag">No login</span> : null}
                       </div>
                       {mine ? (
                         <p className="fine-print">
@@ -221,6 +233,45 @@ export function MembersPage() {
                           {rowError.message}
                         </p>
                       ) : null}
+                      <div className="card-actions">
+                        {!member.managed ? (
+                        <button
+                          type="button"
+                          className="button button-quiet"
+                          onClick={() => {
+                            setPreset({
+                              guardian: {
+                                id: member.id,
+                                fullName: name,
+                                email: member.email,
+                                role: member.role,
+                                isPlayer: member.is_player !== false,
+                                isGuardian: member.is_guardian === true,
+                              },
+                              player: null,
+                            })
+                            document.getElementById('parents-heading')?.scrollIntoView({ behavior: 'smooth' })
+                          }}
+                        >
+                          Link as parent of…
+                        </button>
+                        ) : null}
+                        {member.is_player !== false ? (
+                          <button
+                            type="button"
+                            className="button button-quiet"
+                            onClick={() => {
+                              setPreset({
+                                guardian: null,
+                                player: { id: member.id, fullName: name, teamNames: [] },
+                              })
+                              document.getElementById('parents-heading')?.scrollIntoView({ behavior: 'smooth' })
+                            }}
+                          >
+                            Add parent…
+                          </button>
+                        ) : null}
+                      </div>
                       {member.email ? (
                         <div className="card-actions">
                           <button
