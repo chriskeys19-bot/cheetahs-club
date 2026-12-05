@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../auth/useAuth.ts'
+import { useViewing } from '../components/viewing-context.ts'
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx'
 import { PollForm } from '../components/PollForm.tsx'
 import { RichText } from '../components/RichText.tsx'
@@ -7,15 +8,17 @@ import { RoleNote } from '../components/RoleNote.tsx'
 import { formatPacific } from '../lib/format.ts'
 import { scrollToLocationHash } from '../lib/scrollHash.ts'
 import { visibleText } from '../lib/richText.ts'
-import { castVote, loadPollBoard, pollIsOpen, removePoll, setPollStatus, type PollBoard } from '../lib/polls.ts'
+import { castVote, loadPollBoard, pollIsOpen, removePoll, setPollStatus, type PollAnswer, type PollBoard } from '../lib/polls.ts'
 import { canEditItem, canManageClub, type Poll, type PollOption } from '../lib/types.ts'
 
 const emptyBoard: PollBoard = { polls: [], options: [], votes: new Map(), tallies: [] }
 
 export function PollsPage() {
   const { session, profile, profileReady } = useAuth()
+  const viewing = useViewing()
   const staff = canManageClub(profile?.role)
   const userId = session?.user.id ?? null
+  const voterId = viewing.viewingChild && viewing.subjectId ? viewing.subjectId : userId
   const [board, setBoard] = useState<PollBoard | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [token, setToken] = useState(0)
@@ -26,22 +29,21 @@ export function PollsPage() {
   const [asOf, setAsOf] = useState<number | null>(null)
 
   useEffect(() => {
-    const userId = session?.user.id
-    if (!userId) return
+    if (!voterId) return
     let cancelled = false
-    loadPollBoard(userId).then(({ board: next, error: nextError }) => {
+    loadPollBoard(voterId).then(({ board: next, error: nextError }) => {
       if (cancelled) return
       setBoard(next)
       setError(nextError)
       setAsOf(Date.now())
       const seeded: Record<string, string> = {}
-      for (const [pollId, optionId] of next.votes) seeded[pollId] = optionId
+      for (const [pollId, answer] of next.votes) seeded[pollId] = answer.optionId
       setChoices(seeded)
     })
     return () => {
       cancelled = true
     }
-  }, [session, token])
+  }, [voterId, token])
 
   function refresh() {
     setEditingId(null)
@@ -82,14 +84,13 @@ export function PollsPage() {
   }, [board])
 
   async function onVote(poll: Poll) {
-    const userId = session?.user.id
     const optionId = choices[poll.id]
-    if (!userId || !optionId) return
+    if (!voterId || !optionId) return
     setPendingId(poll.id)
     const message = await castVote({
       pollId: poll.id,
       optionId,
-      voterId: userId,
+      voterId,
       existing: board?.votes.has(poll.id) ?? false,
     })
     setPendingId(null)
@@ -129,7 +130,13 @@ export function PollsPage() {
       <header className="page-intro">
         <p className="kicker">Club vote</p>
         <h1>Polls</h1>
-        <p className="lede">One vote per member while a poll is open. Counts stay visible.</p>
+        <p className="lede">
+          One answer per player while a poll is open. If a parent and the player both answer, the latest one is kept,
+          and the poll shows who answered. Counts stay visible.
+        </p>
+        {viewing.viewingChild ? (
+          <p className="fine-print">Answering for {viewing.subjectName ?? 'the selected player'}.</p>
+        ) : null}
       </header>
       <RoleNote ready={profileReady} restricted={!staff}>
         Captains and admins open polls. You can edit or delete a poll you opened. Every member can vote.
@@ -235,7 +242,7 @@ function PollSection({
   polls: Poll[]
   options: Map<string, PollOption[]>
   counts: Map<string, number>
-  votes: Map<string, string>
+  votes: Map<string, PollAnswer>
   choices: Record<string, string>
   asOf: number
   canRevise: (poll: Poll) => boolean
@@ -258,7 +265,8 @@ function PollSection({
           const choicesForPoll = options.get(poll.id) ?? []
           const total = choicesForPoll.reduce((sum, option) => sum + (counts.get(option.id) ?? 0), 0)
           const open = pollIsOpen(poll, asOf)
-          const mine = votes.get(poll.id) ?? null
+          const answer = votes.get(poll.id) ?? null
+          const mine = answer?.optionId ?? null
           const selected = choices[poll.id] ?? mine ?? ''
           const canReopen =
             poll.status === 'closed' && (!poll.closes_at || new Date(poll.closes_at).getTime() > asOf)
@@ -272,6 +280,7 @@ function PollSection({
               <RichText value={poll.question} as="h3" />
               {poll.description ? <RichText value={poll.description} /> : null}
               {poll.closes_at ? <p className="fine-print">Closes {formatPacific(poll.closes_at)}</p> : null}
+              {answer?.actorName ? <p className="fine-print">Answered by {answer.actorName}.</p> : null}
               <ul className="choice-list">
                 {choicesForPoll.map((option) => {
                   const votesForOption = counts.get(option.id) ?? 0

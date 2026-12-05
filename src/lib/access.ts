@@ -138,6 +138,8 @@ export async function requestAccess(input: {
   password: string
   teamIds: string[]
   note: string
+  accountKind?: 'player' | 'parent'
+  links?: { playerId: string | null; code: string | null; relationship: 'parent' | 'guardian' }[]
 }): Promise<{ mailed: boolean; error: string | null }> {
   const { data, error } = await postFunction<{ ok?: boolean; mailed?: boolean }>('request-access', {
     email: input.email,
@@ -145,6 +147,12 @@ export async function requestAccess(input: {
     password: input.password,
     team_ids: input.teamIds,
     note: input.note,
+    account_kind: input.accountKind ?? 'player',
+    links: (input.links ?? []).map((link) => ({
+      player_id: link.playerId,
+      code: link.code,
+      relationship: link.relationship,
+    })),
   }, null)
   if (error || !data?.ok) return { mailed: false, error: error ?? 'The request could not be saved.' }
   return { mailed: data.mailed === true, error: null }

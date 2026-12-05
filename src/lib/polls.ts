@@ -1,4 +1,5 @@
 import { actionError } from './errors.ts'
+import { guardianSchemaMissing } from './guardians.ts'
 import { supabase } from './supabase.ts'
 import type { Poll, PollOption, PollStatus, PollTally } from './types.ts'
 
@@ -52,15 +53,20 @@ function parseOptions(value: unknown): PollOption[] {
   return rows
 }
 
-function parseVotes(value: unknown): Map<string, string> {
-  const votes = new Map<string, string>()
+export type PollAnswer = {
+  optionId: string
+  actorName: string | null
+}
+
+function parseVotes(value: unknown): Map<string, PollAnswer> {
+  const votes = new Map<string, PollAnswer>()
   if (!Array.isArray(value)) return votes
   for (const item of value) {
     if (!item || typeof item !== 'object') continue
     const row = item as Record<string, unknown>
-    if (typeof row.poll_id === 'string' && typeof row.option_id === 'string') {
-      votes.set(row.poll_id, row.option_id)
-    }
+    if (typeof row.poll_id !== 'string' || typeof row.option_id !== 'string') continue
+    const actorName = typeof row.actor_name === 'string' && row.actor_name.trim() ? row.actor_name.trim() : null
+    votes.set(row.poll_id, { optionId: row.option_id, actorName })
   }
   return votes
 }
@@ -82,7 +88,7 @@ function parseTallies(value: unknown): PollTally[] {
 export type PollBoard = {
   polls: Poll[]
   options: PollOption[]
-  votes: Map<string, string>
+  votes: Map<string, PollAnswer>
   tallies: PollTally[]
 }
 
@@ -93,13 +99,18 @@ export async function loadPollBoard(userId: string): Promise<{ board: PollBoard;
       error: 'Supabase is not configured.',
     }
   }
+  const answers = await supabase.rpc('poll_answers', { p_player: userId })
+  const voteQuery =
+    answers.error && guardianSchemaMissing(answers.error.message)
+      ? supabase.from('poll_votes').select('poll_id, option_id').eq('voter_id', userId)
+      : Promise.resolve({ data: answers.data, error: answers.error && guardianSchemaMissing(answers.error.message) ? null : answers.error })
   const [polls, options, votes, tallies] = await Promise.all([
     supabase
       .from('polls')
       .select('id, question, description, created_by, created_at, closes_at, status')
       .order('created_at', { ascending: false }),
     supabase.from('poll_options').select('id, poll_id, label, sort_order').order('sort_order'),
-    supabase.from('poll_votes').select('poll_id, option_id').eq('voter_id', userId),
+    voteQuery,
     supabase.rpc('poll_tallies'),
   ])
   const error = polls.error ?? options.error ?? votes.error ?? tallies.error

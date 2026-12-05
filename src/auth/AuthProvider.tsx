@@ -29,6 +29,10 @@ function parseProfile(value: unknown): Profile | null {
     full_name: row.full_name,
     role: row.role,
     access_status: parseAccess(row.access_status, 'access_status' in row),
+    is_player: typeof row.is_player === 'boolean' ? row.is_player : undefined,
+    is_guardian: typeof row.is_guardian === 'boolean' ? row.is_guardian : undefined,
+    managed: row.managed === true ? true : row.managed === false ? false : undefined,
+    player_code: typeof row.player_code === 'string' ? row.player_code : null,
   }
 }
 
@@ -36,7 +40,21 @@ async function fetchProfile(
   client: SupabaseClient,
   userId: string,
 ): Promise<{ userId: string; profile: Profile | null; error: string | null }> {
-  const first = await client.from('profiles').select('id, full_name, role, access_status').eq('id', userId).maybeSingle()
+  const first = await client
+    .from('profiles')
+    .select('id, full_name, role, access_status, is_player, is_guardian, managed, player_code')
+    .eq('id', userId)
+    .maybeSingle()
+  if (first.error && /is_player|is_guardian|player_code|managed/i.test(first.error.message)) {
+    const legacy = await client.from('profiles').select('id, full_name, role, access_status').eq('id', userId).maybeSingle()
+    if (legacy.error && /access_status/i.test(legacy.error.message)) {
+      const second = await client.from('profiles').select('id, full_name, role').eq('id', userId).maybeSingle()
+      if (second.error) return { userId, profile: null, error: second.error.message }
+      return { userId, profile: parseProfile(second.data), error: null }
+    }
+    if (legacy.error) return { userId, profile: null, error: legacy.error.message }
+    return { userId, profile: parseProfile(legacy.data), error: null }
+  }
   if (first.error && /access_status/i.test(first.error.message)) {
     const second = await client.from('profiles').select('id, full_name, role').eq('id', userId).maybeSingle()
     if (second.error) return { userId, profile: null, error: second.error.message }

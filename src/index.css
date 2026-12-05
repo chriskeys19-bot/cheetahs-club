@@ -948,6 +948,13 @@ a.home-feedback > span:first-child {
 
 .identity-name {
   font-weight: 700;
+  color: inherit;
+  text-decoration: none;
+}
+
+a.identity-name:hover,
+a.identity-name:focus-visible {
+  color: var(--color-nav-accent);
 }
 
 .identity-email {
@@ -1039,8 +1046,102 @@ a.home-feedback > span:first-child {
   border-color: var(--color-button-bg);
 }
 
-.role-switch-menu {
+.role-switch-menu,
+.child-switch-menu {
   display: none;
+}
+
+.child-switch-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.child-switch-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.child-switch-header .child-switch-label,
+.child-switch-header select {
+  color: var(--color-nav-fg);
+}
+
+.child-switch select {
+  min-height: 44px;
+  max-width: 14rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-nav-accent);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: 700;
+  padding: 0 12px;
+}
+
+.child-switch-menu {
+  padding: 8px 12px 0;
+}
+
+.child-switch-menu .child-switch-label {
+  color: var(--color-accent-ink);
+}
+
+.player-picker,
+.stack-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.picker-hits,
+.picker-chosen {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.picker-hit {
+  display: grid;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+  color: inherit;
+  font: inherit;
+}
+
+.picker-hit-selected {
+  border-color: var(--color-primary);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+.picker-chosen li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.search-control {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.search-control input {
+  flex: 1 1 12rem;
+  min-height: 44px;
 }
 
 .role-switch-menu .role-switch-label {
@@ -1322,11 +1423,13 @@ a:focus-visible {
     display: none;
   }
 
-  .role-switch-header {
+  .role-switch-header,
+  .child-switch-header {
     display: none;
   }
 
-  .role-switch-menu {
+  .role-switch-menu,
+  .child-switch-menu {
     display: flex;
     padding: 8px 8px 2px;
   }

@@ -28,6 +28,7 @@ export function SheetDuesSection({
   viewingSelf,
   wrongLink,
   invalidLink,
+  canRespond,
 }: {
   memberId: string
   staff: boolean
@@ -36,6 +37,8 @@ export function SheetDuesSection({
   viewingSelf: boolean
   wrongLink: boolean
   invalidLink: boolean
+  /** A parent marking the selected child’s dues. Defaults to the member viewing their own page. */
+  canRespond?: boolean
 }) {
   const [desk, setDesk] = useState<SheetMemberDesk>(emptyDesk)
   const [error, setError] = useState<string | null>(null)
@@ -134,11 +137,11 @@ export function SheetDuesSection({
             unavailable={responsesUnavailable}
             unavailableMessage={duesResponsesUnavailableMessage(staff)}
             error={responsesError}
-            canAct={viewingSelf && !responsesUnavailable}
+            canAct={(canRespond ?? viewingSelf) && !responsesUnavailable}
             balanceCents={ledger.balanceDueCents}
             choices={coverChoices(ledger, expenses)}
             onSave={async (draft, openId) => {
-              const message = await savePlayerResponse(draft, openId)
+              const message = await savePlayerResponse(draft, openId, memberId)
               if (!message) setToken((value) => value + 1)
               return message
             }}

@@ -9,6 +9,8 @@ import {
 import { supabase } from './supabase.ts'
 
 const responseColumns =
+  'id, profile_id, kind, status, balance_cents, note, reply, covers, created_at, updated_at, reviewed_by, reviewed_at, acted_by'
+const responseColumnsLegacy =
   'id, profile_id, kind, status, balance_cents, note, reply, covers, created_at, updated_at, reviewed_by, reviewed_at'
 
 const CHANGED = 'cheetahs-dues-responses-changed'
@@ -52,12 +54,39 @@ export async function loadPlayerResponses(profileId: string | null): Promise<Pla
   if (!supabase) return { responses: [], unavailable: false, error: 'Supabase is not configured.' }
   let query = supabase.from('dues_player_responses').select(responseColumns).order('created_at', { ascending: false }).limit(1000)
   if (profileId) query = query.eq('profile_id', profileId)
-  const { data, error } = await query
+  const first = await query
+  let data: unknown = first.data
+  let error = first.error
+  if (error && /acted_by/i.test(error.message)) {
+    let legacy = supabase.from('dues_player_responses').select(responseColumnsLegacy).order('created_at', { ascending: false }).limit(1000)
+    if (profileId) legacy = legacy.eq('profile_id', profileId)
+    const second = await legacy
+    data = second.data
+    error = second.error
+  }
   if (error) {
     if (duesResponsesUnavailable(error.message)) return { responses: [], unavailable: true, error: null }
     return { responses: [], unavailable: false, error: responseError(error.message) }
   }
-  return { responses: parsePlayerResponses(data), unavailable: false, error: null }
+  const responses = parsePlayerResponses(data)
+  const actorIds = [...new Set(responses.map((row) => row.actedBy).filter((id): id is string => Boolean(id)))]
+  if (actorIds.length > 0) {
+    const names = await supabase.from('profiles').select('id, full_name').in('id', actorIds)
+    if (!names.error && Array.isArray(names.data)) {
+      const byId = new Map<string, string>()
+      for (const item of names.data) {
+        if (!item || typeof item !== 'object') continue
+        const row = item as { id?: unknown; full_name?: unknown }
+        if (typeof row.id === 'string' && typeof row.full_name === 'string' && row.full_name.trim()) {
+          byId.set(row.id, row.full_name.trim())
+        }
+      }
+      for (const response of responses) {
+        if (response.actedBy) response.actorName = byId.get(response.actedBy) ?? null
+      }
+    }
+  }
+  return { responses, unavailable: false, error: null }
 }
 
 export async function openClarificationCount(): Promise<number> {
@@ -90,14 +119,19 @@ async function changed(
   return null
 }
 
-export async function savePlayerResponse(draft: ResponseDraft, openId: string | null): Promise<string | null> {
+export async function savePlayerResponse(
+  draft: ResponseDraft,
+  openId: string | null,
+  profileId?: string | null,
+): Promise<string | null> {
   if (!supabase) return 'Supabase is not configured.'
-  const payload = {
+  const payload: Record<string, unknown> = {
     kind: draft.kind,
     balance_cents: draft.balanceCents,
     note: draft.kind === 'clarification' ? draft.note : null,
     covers: draft.kind === 'clarification' ? coverPayload(draft) : [],
   }
+  if (profileId) payload.profile_id = profileId
   const query = openId
     ? supabase.from('dues_player_responses').update(payload).eq('id', openId).eq('status', 'open')
     : supabase.from('dues_player_responses').insert(payload)

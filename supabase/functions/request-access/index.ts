@@ -59,10 +59,46 @@ Deno.serve(async (req: Request) => {
   }
 
   const user = created.data.user
+  let teamIds = parsed.value.teamIds
+  let note = parsed.value.note
+  if (parsed.value.accountKind === 'parent') {
+    const registered = await admin.rpc('register_parent_signup', {
+      p_user_id: user.id,
+      p_links: parsed.value.links.map((link) => ({
+        player_id: link.playerId,
+        code: link.code,
+        relationship: link.relationship,
+      })),
+    })
+    if (registered.error) {
+      console.error('parent signup was not saved', registered.error.code ?? 'empty')
+      await admin.auth.admin.deleteUser(user.id)
+      const message = registered.error.message ?? ''
+      if (/schema cache|register_parent_signup|does not exist/i.test(message)) {
+        return json(req, 503, {
+          error: 'Parent accounts are not available yet. Ask a captain, or sign up as a player.',
+        })
+      }
+      if (/choose a player/i.test(message)) {
+        return json(req, 400, { error: 'Choose the player you are signing up for.' })
+      }
+      return json(req, 500, { error: 'The parent link could not be saved. Try again in a moment.' })
+    }
+    const body = registered.data as { team_ids?: unknown; player_names?: unknown } | null
+    const childTeams = Array.isArray(body?.team_ids)
+      ? body.team_ids.filter((id): id is string => typeof id === 'string')
+      : []
+    const names = Array.isArray(body?.player_names)
+      ? body.player_names.filter((name): name is string => typeof name === 'string')
+      : []
+    teamIds = childTeams
+    const prefix = names.length > 0 ? `Parent/guardian of ${names.join(', ')}.` : 'Parent/guardian.'
+    note = [prefix, note].filter((part) => part && part.trim()).join(' ').slice(0, 500)
+  }
   const recorded = await admin.rpc('create_access_request', {
     p_user_id: user.id,
-    p_note: parsed.value.note,
-    p_team_ids: parsed.value.teamIds,
+    p_note: note,
+    p_team_ids: teamIds,
   })
   const saved = requestIdFrom(recorded.data)
   if (recorded.error || !saved) {

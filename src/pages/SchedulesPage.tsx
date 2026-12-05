@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import { useAuth } from '../auth/useAuth.ts'
+import { useViewing } from '../components/viewing-context.ts'
+import { eventForChildTeams } from '../lib/guardians.ts'
 import { FixtureForm } from '../components/FixtureForm.tsx'
 import { GameCard } from '../components/GameCard.tsx'
 import { MonthCalendar } from '../components/MonthCalendar.tsx'
@@ -62,6 +64,7 @@ function teamName(teams: Team[], teamId: string | null): string | null {
 
 export function SchedulesPage() {
   const { session, profile, profileReady } = useAuth()
+  const viewing = useViewing()
   const streams = useStreams()
   const staff = canManageClub(profile?.role)
   const location = useLocation()
@@ -119,8 +122,14 @@ export function SchedulesPage() {
     }
   }, [token])
 
+  const scoped = useMemo(() => {
+    if (!rows || !viewing.viewingChild) return rows
+    return rows.filter((event) => eventForChildTeams(event, viewing.teamIds))
+  }, [rows, viewing.viewingChild, viewing.teamIds])
+  const activeTeamIds = viewing.viewingChild ? viewing.teamIds : myTeamIds
+
   const visible = useMemo(() => {
-    const events = rows ?? []
+    const events = scoped ?? []
     return events.filter((event) => {
       if (side === 'practice') return event.event_type === 'practice'
       const slug = teamSlug(teams, event.team_id)
@@ -128,17 +137,17 @@ export function SchedulesPage() {
       if (side === 'upcoming') return isUpcomingLeagueGame(event, slug)
       if (!isCheetahsLeagueGame(event, slug)) return false
       if (side === 'all') return true
-      if (side === 'mine') return event.team_id !== null && myTeamIds.includes(event.team_id)
+      if (side === 'mine') return event.team_id !== null && activeTeamIds.includes(event.team_id)
       return slug === side
     })
-  }, [rows, side, teams, myTeamIds])
+  }, [scoped, side, teams, activeTeamIds])
 
   const listed = useMemo(() => {
-    if (!pinnedId || !rows) return visible
+    if (!pinnedId || !scoped) return visible
     if (visible.some((event) => event.id === pinnedId)) return visible
-    const pinned = rows.find((event) => event.id === pinnedId)
+    const pinned = scoped.find((event) => event.id === pinnedId)
     return pinned ? [pinned, ...visible] : visible
-  }, [visible, rows, pinnedId])
+  }, [visible, scoped, pinnedId])
 
   function selectSide(next: SideFilter) {
     const nextParams = new URLSearchParams(params)
@@ -186,7 +195,7 @@ export function SchedulesPage() {
     setToken((value) => value + 1)
   }
 
-  const leagueRows = (rows ?? []).filter((event) => isCheetahsLeagueGame(event, teamSlug(teams, event.team_id)))
+  const leagueRows = (scoped ?? []).filter((event) => isCheetahsLeagueGame(event, teamSlug(teams, event.team_id)))
   const counts = {
     all: leagueRows.length,
     upcoming: leagueRows.filter((event) => isUpcomingLeagueGame(event, teamSlug(teams, event.team_id))).length,
@@ -194,8 +203,8 @@ export function SchedulesPage() {
     alpha: leagueRows.filter((event) => teamSlug(teams, event.team_id) === 'alpha').length,
     beta: leagueRows.filter((event) => teamSlug(teams, event.team_id) === 'beta').length,
     gamma: leagueRows.filter((event) => teamSlug(teams, event.team_id) === 'gamma').length,
-    practice: (rows ?? []).filter((event) => event.event_type === 'practice').length,
-    mine: leagueRows.filter((event) => event.team_id !== null && myTeamIds.includes(event.team_id)).length,
+    practice: (scoped ?? []).filter((event) => event.event_type === 'practice').length,
+    mine: leagueRows.filter((event) => event.team_id !== null && activeTeamIds.includes(event.team_id)).length,
   }
 
   return (
@@ -214,6 +223,11 @@ export function SchedulesPage() {
           games, practice, activities (including each date in a series), and the other dated
           items already in the clubhouse.
         </p>
+        {viewing.viewingChild ? (
+          <p className="fine-print">
+            Showing {viewing.subjectName ?? 'this player'}’s sides, plus club-wide Wednesday practice.
+          </p>
+        ) : null}
       </header>
       <RoleNote ready={profileReady} restricted={!staff}>
         Captains and admins can add, edit, or remove events, and can set the match video from the stream pop-up on a completed game. Recurring adds one row per date. Players can read the list and watch a posted video.
@@ -238,9 +252,9 @@ export function SchedulesPage() {
       {rows && teams.length > 0 ? (
         <TeamRecordStrip
           teams={teams}
-          events={rows}
+          events={scoped ?? []}
           side={side}
-          myTeamIds={myTeamIds}
+          myTeamIds={activeTeamIds}
           onSelectTeam={(slug) => selectSide(side === slug ? 'upcoming' : slug)}
         />
       ) : null}
@@ -283,7 +297,7 @@ export function SchedulesPage() {
           pressed={side === 'practice'}
           onClick={() => selectSide('practice')}
         />
-        {myTeamIds.length > 0 ? (
+        {activeTeamIds.length > 0 ? (
           <FilterChip label="My side" count={counts.mine} pressed={side === 'mine'} onClick={() => selectSide('mine')} />
         ) : null}
       </div>

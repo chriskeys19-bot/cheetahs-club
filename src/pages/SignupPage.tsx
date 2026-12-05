@@ -5,6 +5,9 @@ import { GoogleSignInButton } from '../components/GoogleSignInButton.tsx'
 import { Crest } from '../components/Crest.tsx'
 import { Splash } from '../components/Splash.tsx'
 import { requestAccess } from '../lib/access.ts'
+import { PlayerPicker } from '../components/PlayerPicker.tsx'
+import { guardianUnavailableMessage, type AccountKind, type ChosenPlayer, type LinkRelationship } from '../lib/guardians.ts'
+import { claimParentSignup, guardianFeaturesReady } from '../lib/guardianStore.ts'
 import { clearInviteToken, rememberSignup, startGoogleSignIn } from '../lib/googleAuth.ts'
 import { loadTeams } from '../lib/teams.ts'
 import type { Team } from '../lib/types.ts'
@@ -27,6 +30,20 @@ export function SignupPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [googleBusy, setGoogleBusy] = useState(false)
+  const [kind, setKind] = useState<AccountKind>('player')
+  const [players, setPlayers] = useState<ChosenPlayer[]>([])
+  const [relationship, setRelationship] = useState<LinkRelationship>('parent')
+  const [parentsReady, setParentsReady] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    guardianFeaturesReady().then((ready) => {
+      if (!cancelled) setParentsReady(ready)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -53,9 +70,21 @@ export function SignupPage() {
     return name
   }
 
+  function parentBlocked(): string | null {
+    if (kind !== 'parent') return null
+    if (parentsReady !== true) return guardianUnavailableMessage()
+    if (players.length < 1) return 'Choose the player you are signing up for.'
+    return null
+  }
+
   async function onGoogle() {
     if (busy || googleBusy) return
-    if (selected.length < 1) {
+    const blocked = parentBlocked()
+    if (blocked) {
+      setError(blocked)
+      return
+    }
+    if (kind === 'player' && selected.length < 1) {
       setError('Choose at least one side.')
       return
     }
@@ -67,7 +96,13 @@ export function SignupPage() {
     setGoogleBusy(true)
     setError(null)
     clearInviteToken()
-    rememberSignup({ teamIds: selected, note: note.trim(), fullName: name })
+    rememberSignup({
+      teamIds: kind === 'parent' ? [] : selected,
+      note: note.trim(),
+      fullName: name,
+      accountKind: kind,
+      links: players.map((player) => ({ playerId: player.id, code: null, relationship })),
+    })
     const message = await startGoogleSignIn(null)
     if (message) {
       setError(message)
@@ -96,18 +131,26 @@ export function SignupPage() {
       setError('Those passwords do not match.')
       return
     }
-    if (selected.length < 1) {
+    const blocked = parentBlocked()
+    if (blocked) {
+      setError(blocked)
+      return
+    }
+    if (kind === 'player' && selected.length < 1) {
       setError('Choose at least one side.')
       return
     }
     setBusy(true)
     setError(null)
+    const links = players.map((player) => ({ playerId: player.id, code: null as string | null, relationship }))
     const result = await requestAccess({
       email: nextEmail,
       fullName: name,
       password,
-      teamIds: selected,
+      teamIds: kind === 'parent' ? [] : selected,
       note: note.trim(),
+      accountKind: kind,
+      links,
     })
     if (result.error) {
       setError(result.error)
@@ -115,6 +158,7 @@ export function SignupPage() {
       return
     }
     const signInError = await signIn(nextEmail, password)
+    if (!signInError && kind === 'parent') await claimParentSignup(links)
     if (signInError) {
       setError('Your request is saved. Sign in with that email and password to see it.')
       setBusy(false)
@@ -143,6 +187,51 @@ export function SignupPage() {
             </p>
           ) : null}
           <fieldset className="choice-list">
+            <legend>I’m a…</legend>
+            <label className="choice">
+              <input
+                type="radio"
+                name="accountKind"
+                value="player"
+                checked={kind === 'player'}
+                onChange={() => setKind('player')}
+              />
+              <span>Player</span>
+            </label>
+            <label className="choice">
+              <input
+                type="radio"
+                name="accountKind"
+                value="parent"
+                checked={kind === 'parent'}
+                onChange={() => setKind('parent')}
+              />
+              <span>Parent / guardian</span>
+            </label>
+          </fieldset>
+          {kind === 'parent' ? (
+            <div>
+              <h3>Who’s your player?</h3>
+              <p className="fine-print">
+                Search the club by name, or enter the code on the player’s profile. You can add more than one child.
+                Each link stays pending until a captain approves it.
+              </p>
+              {parentsReady === false ? (
+                <p className="banner banner-error" role="alert">
+                  {guardianUnavailableMessage()}
+                </p>
+              ) : null}
+              <PlayerPicker
+                players={players}
+                onChange={setPlayers}
+                relationship={relationship}
+                onRelationship={setRelationship}
+                disabled={parentsReady === false}
+              />
+            </div>
+          ) : null}
+          {kind === 'player' ? (
+          <fieldset className="choice-list">
             <legend>Sides</legend>
             {teams === null ? <p className="fine-print">Loading sides…</p> : null}
             {teams && teams.length === 0 ? <p className="fine-print">No sides are listed yet.</p> : null}
@@ -159,6 +248,12 @@ export function SignupPage() {
               </label>
             ))}
           </fieldset>
+          ) : (
+            <p className="fine-print">
+              Parents are not placed on a side and are not charged dues. Captains of your player’s side approve the
+              request.
+            </p>
+          )}
           <label htmlFor={nameId}>Full name</label>
           <input
             id={nameId}

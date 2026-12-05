@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../auth/useAuth.ts'
+import { useViewing } from '../components/viewing-context.ts'
+import { announcementMatchesTeams, eventForChildTeams } from '../lib/guardians.ts'
 import { GameCard } from '../components/GameCard.tsx'
 import { RichText } from '../components/RichText.tsx'
 import { ThisWeek } from '../components/ThisWeek.tsx'
@@ -26,16 +28,17 @@ import {
 
 export function HomePage() {
   const { session, profile, profileReady, profileError } = useAuth()
+  const viewing = useViewing()
   const [dues, setDues] = useState<SplitwiseHome | null>(null)
   const [teams, setTeams] = useState<Team[]>([])
   const [teamError, setTeamError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<Announcement | null>(null)
-  const [announcementCount, setAnnouncementCount] = useState(0)
+  const [announcementRows, setAnnouncementRows] = useState<Announcement[]>([])
   const [schedule, setSchedule] = useState<ScheduleEvent[]>([])
   const [boardReady, setBoardReady] = useState(false)
   const [boardError, setBoardError] = useState<string | null>(null)
   const [scheduleError, setScheduleError] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<number | null>(null)
+  const [boardNow, setBoardNow] = useState<Date | null>(null)
   const [week, setWeek] = useState<{ start: string; end: string } | null>(null)
 
   useEffect(() => {
@@ -54,9 +57,8 @@ export function HomePage() {
     let cancelled = false
     Promise.all([loadAnnouncements(), loadSchedule()]).then(([announcements, schedule]) => {
       if (cancelled) return
-      const now = new Date()
-      setNotice(leadAnnouncement(announcements.rows, now))
-      setAnnouncementCount(announcements.rows.length)
+      setAnnouncementRows(announcements.rows)
+      setBoardNow(new Date())
       setSchedule(schedule.rows)
       setBoardError(announcements.error)
       setScheduleError(schedule.error)
@@ -80,13 +82,22 @@ export function HomePage() {
     }
   }, [profileReady, session, profile?.role])
 
+  const childTeams = teams.filter((team) => viewing.teamIds.includes(team.id))
+  const scopedAnnouncements = viewing.viewingChild
+    ? announcementRows.filter((row) => announcementMatchesTeams(row.title, row.body, childTeams))
+    : announcementRows
+  const notice = boardNow ? leadAnnouncement(scopedAnnouncements, boardNow) : null
+  const announcementCount = scopedAnnouncements.length
   const leagueGames = schedule.filter((event) => {
     if (event.event_type !== 'league_game') return false
     if (teams.length === 0) return true
     return isCheetahsLeagueGame(event, teams.find((team) => team.id === event.team_id)?.slug ?? null)
   })
-  const thisWeek = week ? eventsInPacificWeek(leagueGames, week.start, week.end) : []
-  const upcoming = leagueGames
+  const scopedGames = viewing.viewingChild
+    ? leagueGames.filter((event) => eventForChildTeams(event, viewing.teamIds))
+    : leagueGames
+  const thisWeek = week ? eventsInPacificWeek(scopedGames, week.start, week.end) : []
+  const upcoming = scopedGames
     .filter((event) => asOf === null || new Date(event.starts_at).getTime() >= asOf)
     .slice(0, 3)
   const venmoUsername = dues
@@ -142,7 +153,19 @@ export function HomePage() {
       )}
       </div>
       <aside className="home-aside">
-      {dues ? (
+      {viewing.viewingChild ? (
+        <section className="panel home-dues" aria-labelledby="home-dues-heading">
+          <div className="section-heading">
+            <p className="kicker">Dues</p>
+            <h2 id="home-dues-heading">{viewing.subjectName ?? 'Player'}</h2>
+          </div>
+          <p>My dues shows {viewing.subjectName ?? 'this player'}’s sheet balance. Paid and Need clarification are recorded for them.</p>
+          <p className="fine-print">
+            <Link to="/dues">Open dues</Link>
+          </p>
+        </section>
+      ) : null}
+      {dues && !viewing.viewingChild && viewing.selfIsPlayer ? (
         <section className="panel home-dues" aria-labelledby="home-dues-heading">
           <div className="section-heading">
             <p className="kicker">Dues</p>

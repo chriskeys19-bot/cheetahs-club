@@ -10,6 +10,11 @@ export type Profile = {
   role: ClubRole
   /** Missing means the column is not loaded yet. Pending accounts cannot see club data. */
   access_status?: AccessStatus
+  /** Missing means the guardian migration is not applied. False is a parent-only account. */
+  is_player?: boolean
+  is_guardian?: boolean
+  managed?: boolean
+  player_code?: string | null
 }
 
 export type Team = {
@@ -66,6 +71,10 @@ export type ClubMember = {
   full_name: string | null
   email: string | null
   role: ClubRole
+  is_player?: boolean
+  is_guardian?: boolean
+  managed?: boolean
+  player_code?: string | null
 }
 
 export type RosterMember = ClubMember & {

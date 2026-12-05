@@ -113,6 +113,8 @@ export type LedgerRowStatus = 'Paid' | 'Partial' | 'Open'
 export type RosterPerson = {
   id: string
   fullName: string | null
+  /** False for a parent-only account. Omitted means the flag is not loaded yet. */
+  isPlayer?: boolean
 }
 
 export type NameMap = {
@@ -760,6 +762,13 @@ function isClubLoginName(name: string | null | undefined): boolean {
   return normalizeName(name ?? '') === 'cheetahs club'
 }
 
+/** Parent-only accounts and the Cheetahs Club login are never a dues match. Managed players stay in. */
+export function includeInDuesRoster(person: RosterPerson): boolean {
+  if (person.isPlayer === false) return false
+  if (!person.fullName || isClubLoginName(person.fullName)) return false
+  return true
+}
+
 function compatibleToken(sheetToken: string, profileToken: string): boolean {
   if (sheetToken === profileToken) return true
   const shorter = sheetToken.length <= profileToken.length ? sheetToken : profileToken
@@ -814,7 +823,7 @@ function uniqueBest(scored: { id: string; score: number }[]): string | null {
 function scoresFor(sheetName: string, roster: RosterPerson[]): { id: string; score: number }[] {
   const scored: { id: string; score: number }[] = []
   for (const person of roster) {
-    if (!person.fullName || isClubLoginName(person.fullName)) continue
+    if (!includeInDuesRoster(person) || !person.fullName) continue
     const score = nameMatchScore(sheetName, person.fullName)
     if (score == null) continue
     scored.push({ id: person.id, score })

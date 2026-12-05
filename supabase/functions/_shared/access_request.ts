@@ -5,18 +5,28 @@
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+export type SignupLink = {
+  playerId: string | null
+  code: string | null
+  relationship: 'parent' | 'guardian'
+}
+
 export type SignupInput = {
   email: string
   fullName: string
   password: string
   teamIds: string[]
   note: string | null
+  accountKind: 'player' | 'parent'
+  links: SignupLink[]
 }
 
 export type SignupChoice = {
   teamIds: string[]
   note: string | null
   fullName: string | null
+  accountKind: 'player' | 'parent'
+  links: SignupLink[]
 }
 
 export type ClubMessage = {
@@ -66,6 +76,10 @@ export function cleanNote(value: unknown): { ok: true; note: string | null } | {
 
 export function cleanTeamIds(value: unknown): string[] | null {
   if (!Array.isArray(value) || value.length < 1 || value.length > 8) return null
+  return cleanIdList(value)
+}
+
+function cleanIdList(value: unknown[]): string[] | null {
   const ids: string[] = []
   for (const item of value) {
     if (typeof item !== 'string') return null
@@ -75,6 +89,33 @@ export function cleanTeamIds(value: unknown): string[] | null {
   }
   if (ids.length < 1) return null
   return ids
+}
+
+const CODE_PATTERN = /^[A-HJ-NP-Z2-9]{6}$/
+
+export function cleanSignupLinks(value: unknown): SignupLink[] | null {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 8) return null
+  const links: SignupLink[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object') return null
+    const row = item as Record<string, unknown>
+    const playerId = typeof row.player_id === 'string' && UUID_PATTERN.test(row.player_id.trim()) ? row.player_id.trim().toLowerCase() : null
+    const rawCode = typeof row.code === 'string' ? row.code.toUpperCase().replace(/[^A-Z0-9]/g, '') : ''
+    const code = CODE_PATTERN.test(rawCode) ? rawCode : null
+    if (!playerId && !code) return null
+    const relationship = row.relationship === 'guardian' ? 'guardian' : 'parent'
+    const key = playerId ?? code
+    if (links.some((link) => (link.playerId ?? link.code) === key)) continue
+    links.push({ playerId, code, relationship })
+  }
+  if (links.length < 1) return null
+  return links
+}
+
+function accountKindOf(value: unknown): 'player' | 'parent' | null {
+  if (value == null || value === '' || value === 'player') return 'player'
+  if (value === 'parent') return 'parent'
+  return null
 }
 
 export function parseSignupInput(body: unknown): { ok: true; value: SignupInput } | { ok: false; error: string } {
@@ -88,25 +129,43 @@ export function parseSignupInput(body: unknown): { ok: true; value: SignupInput 
   if (passwordError || typeof record.password !== 'string') {
     return { ok: false, error: passwordError ?? 'Use a password of 8 to 72 characters.' }
   }
-  const teamIds = cleanTeamIds(record.team_ids)
-  if (!teamIds) return { ok: false, error: 'Choose at least one side.' }
   const note = cleanNote(record.note)
   if (!note.ok) return note
-  return { ok: true, value: { email, fullName, password: record.password, teamIds, note: note.note } }
+  const accountKind = accountKindOf(record.account_kind)
+  if (!accountKind) return { ok: false, error: 'Choose player or parent.' }
+  if (accountKind === 'parent') {
+    const links = cleanSignupLinks(record.links)
+    if (!links) return { ok: false, error: 'Choose the player you are signing up for.' }
+    const teamIds = Array.isArray(record.team_ids) && record.team_ids.length > 0 ? cleanTeamIds(record.team_ids) : []
+    if (teamIds === null) return { ok: false, error: 'Choose at least one side.' }
+    return { ok: true, value: { email, fullName, password: record.password, teamIds, note: note.note, accountKind, links } }
+  }
+  const teamIds = cleanTeamIds(record.team_ids)
+  if (!teamIds) return { ok: false, error: 'Choose at least one side.' }
+  return { ok: true, value: { email, fullName, password: record.password, teamIds, note: note.note, accountKind, links: [] } }
 }
 
 export function parseSignupChoice(value: unknown): { ok: true; value: SignupChoice } | { ok: false; error: string } {
   if (!value || typeof value !== 'object') return { ok: false, error: 'Choose at least one side.' }
   const record = value as Record<string, unknown>
-  const teamIds = cleanTeamIds(record.team_ids)
-  if (!teamIds) return { ok: false, error: 'Choose at least one side, then try again.' }
   const note = cleanNote(record.note)
   if (!note.ok) return { ok: false, error: note.error }
   const fullName = record.full_name == null || record.full_name === '' ? null : cleanPersonName(record.full_name)
   if (record.full_name != null && record.full_name !== '' && !fullName) {
     return { ok: false, error: 'Enter your full name.' }
   }
-  return { ok: true, value: { teamIds, note: note.note, fullName } }
+  const accountKind = accountKindOf(record.account_kind)
+  if (!accountKind) return { ok: false, error: 'Choose player or parent.' }
+  if (accountKind === 'parent') {
+    const links = cleanSignupLinks(record.links)
+    if (!links) return { ok: false, error: 'Choose the player you are signing up for.' }
+    const teamIds = Array.isArray(record.team_ids) && record.team_ids.length > 0 ? cleanTeamIds(record.team_ids) : []
+    if (teamIds === null) return { ok: false, error: 'Choose at least one side, then try again.' }
+    return { ok: true, value: { teamIds, note: note.note, fullName, accountKind, links } }
+  }
+  const teamIds = cleanTeamIds(record.team_ids)
+  if (!teamIds) return { ok: false, error: 'Choose at least one side, then try again.' }
+  return { ok: true, value: { teamIds, note: note.note, fullName, accountKind, links: [] } }
 }
 
 export function shouldNotifyApprover(input: {

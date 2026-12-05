@@ -1,3 +1,4 @@
+import { shouldSkipSplitwise } from './guardians.ts'
 import { supabase } from './supabase.ts'
 import { shouldAttemptSplitwiseEnsure, type SplitwiseEnsureRow } from './splitwiseEnsurePlan.ts'
 
@@ -149,6 +150,12 @@ async function runEnsure(explicitSignIn: boolean, mine: number): Promise<void> {
   const userId = sessionData.session?.user.id
   if (!userId || attempted.has(userId)) return
   attempted.add(userId)
+
+  const profile = await client.from('profiles').select('is_player, managed').eq('id', userId).maybeSingle()
+  if (!profile.error && profile.data && typeof profile.data === 'object') {
+    const row = profile.data as { is_player?: unknown; managed?: unknown }
+    if (shouldSkipSplitwise({ isPlayer: row.is_player !== false, managed: row.managed === true })) return
+  }
 
   const existing = await client
     .from('splitwise_membership')

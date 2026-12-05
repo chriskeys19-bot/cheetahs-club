@@ -8,6 +8,7 @@ export function rosterError(message: string): string {
   }
   if (lower.includes('team_members_team_id_fkey')) return 'Choose Alpha, Beta, or Gamma.'
   if (lower.includes('team_members_profile_id_fkey')) return 'That member is no longer on the list.'
+  if (lower.includes('not on a playing side')) return 'A parent-only account is not added to a side.'
   if (
     lower.includes('staff role') ||
     lower.includes('row-level security') ||

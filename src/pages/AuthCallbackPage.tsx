@@ -7,10 +7,12 @@ import {
   clearInviteToken,
   clearSignup,
   finishGoogleSignIn,
+  readSignup,
   googleRedirectError,
   readInviteToken,
   type GoogleFinishResult,
 } from '../lib/googleAuth.ts'
+import { claimParentSignup } from '../lib/guardianStore.ts'
 import { supabase } from '../lib/supabase.ts'
 
 type View =
@@ -39,10 +41,14 @@ export function AuthCallbackPage() {
     let cancelled = false
 
     async function finish(token: string | null) {
+      const signup = readSignup()
       const result = await finishGoogleSignIn(token)
       if (cancelled) return
       clearInviteToken()
       clearSignup()
+      if (signup?.accountKind === 'parent' && (result.status === 'pending' || result.status === 'member')) {
+        await claimParentSignup(signup.links)
+      }
       if (result.status === 'member' || result.status === 'joined' || result.status === 'pending') {
         markReady.current()
         await reload.current()

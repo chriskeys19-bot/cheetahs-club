@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.81.1'
+import { shouldSkipSplitwise } from '../../../src/lib/guardians.ts'
 import {
   cleanLabel,
   ensureOnCooldown,
@@ -50,6 +51,8 @@ type ClubAccount = {
   fullName: string | null
   metadata: Record<string, unknown> | null
   role: string | null
+  isPlayer: boolean
+  managed: boolean
 }
 
 type MembershipState = {
@@ -178,13 +181,23 @@ function metadataRecord(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>
 }
 
-function accountFrom(id: string, fullName: unknown, email: unknown, metadata: unknown, role: unknown): ClubAccount {
+function accountFrom(
+  id: string,
+  fullName: unknown,
+  email: unknown,
+  metadata: unknown,
+  role: unknown,
+  isPlayer: unknown,
+  managed: unknown,
+): ClubAccount {
   return {
     id,
     email: normalizeEmail(email),
     fullName: typeof fullName === 'string' ? fullName : null,
     metadata: metadataRecord(metadata),
     role: typeof role === 'string' ? role : null,
+    isPlayer: isPlayer !== false,
+    managed: managed === true,
   }
 }
 
@@ -209,7 +222,10 @@ function displayLabel(account: ClubAccount): string {
 }
 
 async function loadCaller(admin: AdminClient, userId: string): Promise<ClubAccount | { error: string; status: number }> {
-  const profile = await admin.from('profiles').select('id, full_name, role').eq('id', userId).maybeSingle()
+  let profile = await admin.from('profiles').select('id, full_name, role, is_player, managed').eq('id', userId).maybeSingle()
+  if (profile.error && /is_player|managed/i.test(profile.error.message)) {
+    profile = await admin.from('profiles').select('id, full_name, role').eq('id', userId).maybeSingle()
+  }
   if (profile.error) return { error: 'Could not read your club profile.', status: 500 }
   if (!profile.data || profile.data.id !== userId) {
     return { error: 'Your club profile is not ready yet. Try again in a moment.', status: 409 }
@@ -217,20 +233,27 @@ async function loadCaller(admin: AdminClient, userId: string): Promise<ClubAccou
   const authUser = await admin.auth.admin.getUserById(userId)
   if (authUser.error || !authUser.data.user) return { error: 'Could not read your sign-in email.', status: 500 }
   const user = authUser.data.user
-  return accountFrom(userId, profile.data.full_name, user.email, user.user_metadata, profile.data.role)
+  const row = profile.data as { full_name?: unknown; role?: unknown; is_player?: unknown; managed?: unknown }
+  return accountFrom(userId, row.full_name, user.email, user.user_metadata, row.role, row.is_player, row.managed)
 }
 
 async function loadClubAccounts(admin: AdminClient): Promise<ClubAccount[] | { error: string }> {
-  const profiles = new Map<string, { fullName: string | null; role: string | null }>()
+  const profiles = new Map<string, { fullName: string | null; role: string | null; isPlayer: boolean; managed: boolean }>()
   for (let from = 0; from < 2000; from += 500) {
-    const result = await admin.from('profiles').select('id, full_name, role').range(from, from + 499)
+    let result = await admin.from('profiles').select('id, full_name, role, is_player, managed').range(from, from + 499)
+    if (result.error && /is_player|managed/i.test(result.error.message)) {
+      result = await admin.from('profiles').select('id, full_name, role').range(from, from + 499)
+    }
     if (result.error) return { error: 'Could not read club profiles.' }
     const rows = result.data ?? []
     for (const row of rows) {
       if (typeof row.id !== 'string' || !UUID_PATTERN.test(row.id)) continue
+      const record = row as { full_name?: unknown; role?: unknown; is_player?: unknown; managed?: unknown }
       profiles.set(row.id, {
-        fullName: typeof row.full_name === 'string' ? row.full_name : null,
-        role: typeof row.role === 'string' ? row.role : null,
+        fullName: typeof record.full_name === 'string' ? record.full_name : null,
+        role: typeof record.role === 'string' ? record.role : null,
+        isPlayer: record.is_player !== false,
+        managed: record.managed === true,
       })
     }
     if (rows.length < 500) break
@@ -247,13 +270,15 @@ async function loadClubAccounts(admin: AdminClient): Promise<ClubAccount[] | { e
       const profile = profiles.get(user.id)
       if (!profile) continue
       seen.add(user.id)
-      accounts.push(accountFrom(user.id, profile.fullName, user.email, user.user_metadata, profile.role))
+      accounts.push(
+        accountFrom(user.id, profile.fullName, user.email, user.user_metadata, profile.role, profile.isPlayer, profile.managed),
+      )
     }
     if (users.length < 200) break
   }
   for (const [id, profile] of profiles) {
     if (seen.has(id)) continue
-    accounts.push(accountFrom(id, profile.fullName, null, null, profile.role))
+    accounts.push(accountFrom(id, profile.fullName, null, null, profile.role, profile.isPlayer, profile.managed))
   }
   return accounts
 }
@@ -515,6 +540,9 @@ Deno.serve(async (req: Request) => {
   }
 
   if (!mode.all) {
+    if (shouldSkipSplitwise(callerAccount)) {
+      return json(req, 200, { ok: true, status: 'skipped', synced: false })
+    }
     const state = await readMembership(admin, callerAccount.id)
     if ('error' in state) return json(req, 500, { error: state.error })
     if (state.addedAt && state.splitwiseUserId) {
@@ -599,6 +627,10 @@ Deno.serve(async (req: Request) => {
     if ('error' in state) return json(req, 500, { error: state.error })
     if (state.addedAt) {
       alreadyRecorded += 1
+      continue
+    }
+    if (shouldSkipSplitwise(account)) {
+      skipped += 1
       continue
     }
     if (!account.email) {
