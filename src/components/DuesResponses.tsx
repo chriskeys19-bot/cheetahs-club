@@ -1,32 +1,35 @@
 import { useEffect, useId, useState } from 'react'
 import { memberLabel } from '../lib/dues.ts'
-import { formatDateOnly } from '../lib/format.ts'
 import { formatCents } from '../lib/money.ts'
+import { formatDateOnly, pacificDateInput } from '../lib/format.ts'
 import {
   CHASE_STATEMENT_ACCOUNT,
-  comparePaymentReports,
+  clarificationWaitingText,
+  comparePlayerResponses,
   coverSummary,
-  filterPaymentReports,
-  paymentMethodLabel,
-  paymentReportCsv,
-  paymentReportsUnavailableMessage,
-  reportStatusClass,
-  reportStatusLabel,
-  type PaymentReport,
-  type ReportStatusFilter,
-} from '../lib/paymentReports.ts'
+  duesResponseCsv,
+  duesResponsesUnavailableMessage,
+  filterPlayerResponses,
+  openClarificationCount,
+  paidWaitingText,
+  responseKindLabel,
+  responseStatusClass,
+  responseStatusLabel,
+  type PlayerResponse,
+  type ResponseListFilter,
+} from '../lib/duesResponses.ts'
 import {
-  confirmPaymentReport,
-  loadPaymentReports,
-  rejectPaymentReport,
-} from '../lib/paymentReportStore.ts'
+  loadPlayerResponses,
+  missPlayerResponse,
+  resolvePlayerResponse,
+  verifyPlayerResponse,
+} from '../lib/duesResponseStore.ts'
 import { supabase } from '../lib/supabase.ts'
 
-const STATUS_FILTERS: { id: ReportStatusFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'reported', label: 'Reported' },
-  { id: 'confirmed', label: 'Confirmed' },
-  { id: 'rejected', label: 'Not found' },
+const FILTERS: { id: ResponseListFilter; label: string }[] = [
+  { id: 'clarification', label: 'Need clarification' },
+  { id: 'paid', label: 'Paid' },
+  { id: 'resolved', label: 'Resolved' },
 ]
 
 function playerName(names: Record<string, string>, profileId: string): string {
@@ -34,60 +37,64 @@ function playerName(names: Record<string, string>, profileId: string): string {
   return memberLabel(full ? { full_name: full } : undefined, profileId)
 }
 
+function markedDate(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return formatDateOnly(pacificDateInput(date))
+}
+
 function downloadCsv(csv: string) {
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = 'cheetahs-dues-reports-chase-2287.csv'
+  link.download = 'cheetahs-dues-responses-chase-2287.csv'
   document.body.appendChild(link)
   link.click()
   link.remove()
   URL.revokeObjectURL(url)
 }
 
-export function PaymentReconciliation({
+export function DuesResponses({
   isAdmin,
-  reports: givenReports,
+  responses: givenResponses,
   names: givenNames,
   loading: givenLoading,
   unavailable: givenUnavailable,
   error: givenError,
-  onConfirm,
-  onReject,
+  onVerify,
+  onMiss,
+  onResolve,
 }: {
   isAdmin: boolean
-  reports?: PaymentReport[]
+  responses?: PlayerResponse[]
   names?: Record<string, string>
   loading?: boolean
   unavailable?: boolean
   error?: string | null
-  onConfirm?: (id: string) => Promise<string | null>
-  onReject?: (id: string, reason: string) => Promise<string | null>
+  onVerify?: (id: string) => Promise<string | null>
+  onMiss?: (id: string) => Promise<string | null>
+  onResolve?: (id: string, reply: string) => Promise<string | null>
 }) {
   const fieldId = useId()
-  const live = givenReports === undefined
-  const [loaded, setLoaded] = useState<PaymentReport[]>([])
+  const live = givenResponses === undefined
+  const [loaded, setLoaded] = useState<PlayerResponse[]>([])
   const [names, setNames] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(live)
   const [unavailable, setUnavailable] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [status, setStatus] = useState<ReportStatusFilter>('all')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [filter, setFilter] = useState<ResponseListFilter>('clarification')
   const [token, setToken] = useState(0)
   const [pendingId, setPendingId] = useState<string | null>(null)
-  const [rejectingId, setRejectingId] = useState<string | null>(null)
-  const [reason, setReason] = useState('')
+  const [resolvingId, setResolvingId] = useState<string | null>(null)
+  const [reply, setReply] = useState('')
   const [actionError, setActionError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!live) return
     let cancel = false
-    const namesPromise = supabase
-      ? supabase.rpc('dues_roster')
-      : Promise.resolve({ data: [], error: null })
-    Promise.all([loadPaymentReports(null), namesPromise]).then(([reportsResult, rosterResult]) => {
+    const namesPromise = supabase ? supabase.rpc('dues_roster') : Promise.resolve({ data: [], error: null })
+    Promise.all([loadPlayerResponses(null), namesPromise]).then(([result, rosterResult]) => {
       if (cancel) return
       const nextNames: Record<string, string> = {}
       if (Array.isArray(rosterResult.data)) {
@@ -98,10 +105,10 @@ export function PaymentReconciliation({
           if (typeof row.full_name === 'string' && row.full_name.trim()) nextNames[row.id] = row.full_name
         }
       }
-      setLoaded(reportsResult.reports)
+      setLoaded(result.responses)
       setNames(nextNames)
-      setUnavailable(reportsResult.unavailable)
-      setError(reportsResult.error)
+      setUnavailable(result.unavailable)
+      setError(result.error)
       setLoading(false)
     })
     return () => {
@@ -109,12 +116,13 @@ export function PaymentReconciliation({
     }
   }, [live, token])
 
-  const reports = givenReports ?? loaded
+  const responses = givenResponses ?? loaded
   const nameBook = givenNames ?? names
   const isLoading = givenLoading ?? loading
   const isUnavailable = givenUnavailable ?? unavailable
   const loadError = givenError === undefined ? error : givenError
-  const visible = filterPaymentReports(reports, { status, from, to }).slice().sort(comparePaymentReports)
+  const visible = filterPlayerResponses(responses, filter).slice().sort(comparePlayerResponses)
+  const openCount = openClarificationCount(responses)
 
   async function run(id: string, action: () => Promise<string | null>) {
     if (pendingId) return
@@ -126,8 +134,8 @@ export function PaymentReconciliation({
         setActionError(message)
         return
       }
-      setRejectingId(null)
-      setReason('')
+      setResolvingId(null)
+      setReply('')
       if (live) setToken((value) => value + 1)
     } finally {
       setPendingId(null)
@@ -135,26 +143,25 @@ export function PaymentReconciliation({
   }
 
   function onExport() {
-    const csv = paymentReportCsv(
-      visible.map((row) => ({ ...row, playerName: playerName(nameBook, row.profileId) })),
+    downloadCsv(
+      duesResponseCsv(visible.map((row) => ({ ...row, playerName: playerName(nameBook, row.profileId) }))),
     )
-    downloadCsv(csv)
   }
 
   return (
-    <section className="panel span-all" aria-labelledby="payment-reports-heading">
+    <section className="panel span-all" aria-labelledby="dues-responses-heading">
       <div className="section-heading">
         <p className="kicker">Chase check</p>
-        <h2 id="payment-reports-heading">Reported payments</h2>
+        <h2 id="dues-responses-heading">Dues responses</h2>
       </div>
       <p className="fine-print">
-        Compare these with {CHASE_STATEMENT_ACCOUNT}. Confirming or rejecting a row does not change the sheet
-        balance. The official balance still comes from money received on the winter dues sheet.
+        Compare these with {CHASE_STATEMENT_ACCOUNT}. Marking a row verified, not found, or resolved does not change
+        the sheet balance. Open clarifications: {openCount}.
       </p>
       {!isAdmin ? (
-        <p className="banner banner-note">You can review reported payments. Confirming a deposit is limited to an admin.</p>
+        <p className="banner banner-note">You can read dues responses. Resolving them is limited to an admin.</p>
       ) : null}
-      {isUnavailable ? <p className="fine-print">{paymentReportsUnavailableMessage()}</p> : null}
+      {isUnavailable ? <p className="fine-print">{duesResponsesUnavailableMessage()}</p> : null}
       {loadError ? (
         <p className="banner banner-error" role="alert">
           {loadError}
@@ -165,28 +172,18 @@ export function PaymentReconciliation({
           {actionError}
         </p>
       ) : null}
-      <div className="filter-bar filter-wrap" role="group" aria-label="Payment report status">
-        {STATUS_FILTERS.map((item) => (
+      <div className="filter-bar filter-wrap" role="group" aria-label="Dues response filters">
+        {FILTERS.map((item) => (
           <button
             key={item.id}
             type="button"
             className="filter-chip"
-            aria-pressed={status === item.id}
-            onClick={() => setStatus(item.id)}
+            aria-pressed={filter === item.id}
+            onClick={() => setFilter(item.id)}
           >
             {item.label}
           </button>
         ))}
-      </div>
-      <div className="report-dates">
-        <label htmlFor={`${fieldId}-from`}>
-          From
-          <input id={`${fieldId}-from`} type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
-        </label>
-        <label htmlFor={`${fieldId}-to`}>
-          To
-          <input id={`${fieldId}-to`} type="date" value={to} onChange={(event) => setTo(event.target.value)} />
-        </label>
       </div>
       {isAdmin && !isUnavailable ? (
         <div className="card-actions">
@@ -195,90 +192,106 @@ export function PaymentReconciliation({
           </button>
         </div>
       ) : null}
-      {isLoading ? <p className="empty-copy">Loading reported payments…</p> : null}
+      {isLoading ? <p className="empty-copy">Loading dues responses…</p> : null}
       {!isLoading && !isUnavailable && visible.length === 0 ? (
-        <p className="empty-copy">No reported payments match these filters.</p>
+        <p className="empty-copy">
+          {filter === 'clarification'
+            ? 'No open clarification requests.'
+            : filter === 'paid'
+              ? 'No open paid responses.'
+              : 'No resolved responses.'}
+        </p>
       ) : null}
       {visible.length > 0 ? (
         <ul className="card-list tiles">
           {visible.map((row) => {
             const covers = coverSummary(row.covers)
-            const waiting = row.status === 'reported'
+            const open = row.status === 'open'
             return (
               <li key={row.id} className="info-card">
                 <div className="tag-row">
-                  <span className={reportStatusClass(row.status)}>{reportStatusLabel(row.status)}</span>
-                  <span className="tag">{paymentMethodLabel(row.method)}</span>
+                  <span className={responseStatusClass(row.status)}>{responseStatusLabel(row.status)}</span>
+                  <span className="tag">{responseKindLabel(row.kind)}</span>
                 </div>
                 <h3>{playerName(nameBook, row.profileId)}</h3>
                 <p className="money-line">
-                  <span>{formatCents(row.amount)}</span>
-                  <span>Paid {formatDateOnly(row.paidOn)}</span>
+                  <span>Balance {formatCents(row.balanceCents)}</span>
+                  <span>{markedDate(row.createdAt)}</span>
                 </p>
-                <p className="fine-print">
-                  {row.reference ? `Reference ${row.reference}` : 'No reference'}
-                  {row.memo ? ` · Memo ${row.memo}` : ''}
-                </p>
+                {row.kind === 'paid' && open ? <p className="fine-print">{paidWaitingText(row.updatedAt)}</p> : null}
+                {row.kind === 'clarification' && open ? (
+                  <p className="fine-print">{clarificationWaitingText(row.updatedAt)}</p>
+                ) : null}
                 {row.note ? <p>{row.note}</p> : null}
-                {covers ? <p className="fine-print">Covers {covers}</p> : null}
-                {row.status === 'rejected' && row.rejectionReason ? <p>Not found: {row.rejectionReason}</p> : null}
-                {isAdmin && waiting ? (
+                {covers ? <p className="fine-print">About {covers}</p> : null}
+                {row.reply ? <p>Reply: {row.reply}</p> : null}
+                {isAdmin && open && row.kind === 'paid' ? (
                   <div className="card-actions">
                     <button
                       type="button"
                       className="button button-gold"
                       disabled={pendingId === row.id}
-                      onClick={() =>
-                        void run(row.id, () => (onConfirm ? onConfirm(row.id) : confirmPaymentReport(row.id)))
-                      }
+                      onClick={() => void run(row.id, () => (onVerify ? onVerify(row.id) : verifyPlayerResponse(row.id)))}
                     >
-                      Confirm
+                      Verified
                     </button>
                     <button
                       type="button"
                       className="button button-quiet"
                       disabled={pendingId === row.id}
-                      onClick={() => {
-                        setRejectingId(row.id)
-                        setReason('')
-                        setActionError(null)
-                      }}
+                      onClick={() => void run(row.id, () => (onMiss ? onMiss(row.id) : missPlayerResponse(row.id)))}
                     >
-                      Reject
+                      Not found
                     </button>
                   </div>
                 ) : null}
-                {isAdmin && rejectingId === row.id ? (
+                {isAdmin && open && row.kind === 'clarification' && resolvingId !== row.id ? (
+                  <div className="card-actions">
+                    <button
+                      type="button"
+                      className="button button-gold"
+                      disabled={pendingId === row.id}
+                      onClick={() => {
+                        setResolvingId(row.id)
+                        setReply('')
+                        setActionError(null)
+                      }}
+                    >
+                      Resolve
+                    </button>
+                  </div>
+                ) : null}
+                {isAdmin && resolvingId === row.id ? (
                   <form
                     className="composer"
                     onSubmit={(event) => {
                       event.preventDefault()
                       void run(row.id, () =>
-                        onReject ? onReject(row.id, reason) : rejectPaymentReport(row.id, reason),
+                        onResolve ? onResolve(row.id, reply) : resolvePlayerResponse(row.id, reply),
                       )
                     }}
                   >
-                    <label htmlFor={`${fieldId}-reason-${row.id}`}>Why was this deposit not found?</label>
+                    <label htmlFor={`${fieldId}-reply-${row.id}`}>Reply for the player</label>
                     <textarea
-                      id={`${fieldId}-reason-${row.id}`}
+                      id={`${fieldId}-reply-${row.id}`}
                       className="note-field"
-                      value={reason}
-                      onChange={(event) => setReason(event.target.value)}
+                      value={reply}
+                      onChange={(event) => setReply(event.target.value)}
                       maxLength={500}
                       rows={2}
-                      required
+                      placeholder="Optional"
                     />
                     <div className="composer-row">
                       <button
                         type="button"
                         className="button button-quiet"
-                        onClick={() => setRejectingId(null)}
+                        onClick={() => setResolvingId(null)}
                         disabled={pendingId === row.id}
                       >
                         Cancel
                       </button>
                       <button type="submit" className="button button-gold" disabled={pendingId === row.id}>
-                        {pendingId === row.id ? 'Saving…' : 'Reject report'}
+                        {pendingId === row.id ? 'Saving…' : 'Mark resolved'}
                       </button>
                     </div>
                   </form>

@@ -5,7 +5,7 @@ import { AssessDuesForm } from '../components/AssessDuesForm.tsx'
 import { ExpenseForm } from '../components/ExpenseForm.tsx'
 import { RoleNote } from '../components/RoleNote.tsx'
 import { SplitwiseBalances, SplitwiseMine, SplitwiseStaffSummary } from '../components/SplitwisePanels.tsx'
-import { PaymentReconciliation } from '../components/PaymentReconciliation.tsx'
+import { DuesResponses } from '../components/DuesResponses.tsx'
 import { SheetClubDues } from '../components/SheetClubDues.tsx'
 import { SheetDuesSection } from '../components/SheetDuesSection.tsx'
 import { VenmoPayLink } from '../components/VenmoPayLink.tsx'
@@ -50,7 +50,7 @@ import {
   type Team,
 } from '../lib/types.ts'
 
-type DuesView = 'mine' | 'reports' | 'sheet' | 'expenses' | 'assess' | 'balances'
+type DuesView = 'mine' | 'responses' | 'sheet' | 'expenses' | 'assess' | 'balances'
 
 function teamLabel(teams: Team[], teamId: string | null): string {
   if (!teamId) return 'Club-wide'
@@ -318,10 +318,10 @@ export function DuesPage() {
           <button
             type="button"
             className="filter-chip"
-            aria-pressed={activeView === 'reports'}
-            onClick={() => setView('reports')}
+            aria-pressed={activeView === 'responses'}
+            onClick={() => setView('responses')}
           >
-            Reported payments
+            Dues responses
           </button>
           <button type="button" className="filter-chip" aria-pressed={activeView === 'sheet'} onClick={() => setView('sheet')}>
             Club sheet
@@ -467,7 +467,7 @@ export function DuesPage() {
           onSaved={refresh}
         />
       ) : null}
-      {staff && profileReady && activeView === 'reports' ? <PaymentReconciliation isAdmin={sheetAdmin} /> : null}
+      {staff && profileReady && activeView === 'responses' ? <DuesResponses isAdmin={sheetAdmin} /> : null}
       {staff && profileReady && activeView === 'sheet' ? <SheetClubDues isAdmin={sheetAdmin} /> : null}
       {staff && profileReady && activeView === 'balances' ? (
         <SplitwiseStaffSummary

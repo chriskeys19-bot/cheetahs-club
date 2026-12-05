@@ -1,16 +1,9 @@
 import { useEffect, useState } from 'react'
-import { pacificDateInput } from '../lib/format.ts'
-import {
-  balancePendingNote,
-  coverChoices,
-  paymentReportsUnavailableMessage,
-  reportedPendingCents,
-  type PaymentReport,
-} from '../lib/paymentReports.ts'
-import { deletePaymentReport, loadPaymentReports, savePaymentReport } from '../lib/paymentReportStore.ts'
+import { coverChoices, duesResponsesUnavailableMessage, type PlayerResponse } from '../lib/duesResponses.ts'
+import { loadPlayerResponses, savePlayerResponse, undoPlayerResponse } from '../lib/duesResponseStore.ts'
 import { buildPlayerLedger, duesUrl, zelleMemo, type LedgerExpense } from '../lib/sheetLedger.ts'
 import { loadSheetMember, syncFinanceSheet, type SheetMemberDesk } from '../lib/sheetDues.ts'
-import { LoggedPayments } from './LoggedPayments.tsx'
+import { DuesBalanceActions } from './DuesBalanceActions.tsx'
 import { SheetDuesView } from './SheetDuesView.tsx'
 
 const emptyDesk: SheetMemberDesk = {
@@ -51,10 +44,10 @@ export function SheetDuesSection({
   const [refreshing, setRefreshing] = useState(false)
   const [refreshError, setRefreshError] = useState<string | null>(null)
   const [token, setToken] = useState(0)
-  const [reports, setReports] = useState<PaymentReport[]>([])
-  const [reportsReady, setReportsReady] = useState(false)
-  const [reportsUnavailable, setReportsUnavailable] = useState(false)
-  const [reportsError, setReportsError] = useState<string | null>(null)
+  const [responses, setResponses] = useState<PlayerResponse[]>([])
+  const [responsesReady, setResponsesReady] = useState(false)
+  const [responsesUnavailable, setResponsesUnavailable] = useState(false)
+  const [responsesError, setResponsesError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancel = false
@@ -71,12 +64,12 @@ export function SheetDuesSection({
 
   useEffect(() => {
     let cancel = false
-    loadPaymentReports(memberId).then((result) => {
+    loadPlayerResponses(memberId).then((result) => {
       if (cancel) return
-      setReports(result.reports)
-      setReportsUnavailable(result.unavailable)
-      setReportsError(result.error)
-      setReportsReady(true)
+      setResponses(result.responses)
+      setResponsesUnavailable(result.unavailable)
+      setResponsesError(result.error)
+      setResponsesReady(true)
     })
     return () => {
       cancel = true
@@ -100,8 +93,7 @@ export function SheetDuesSection({
   }))
   const origin = typeof window === 'undefined' ? 'https://cheetahs-club.pages.dev' : window.location.origin
   const memoText = zelleMemo(memberName, desk.memo?.memoToken ?? null, desk.settings.reminderMmdd)
-  const pendingNote = ledger ? balancePendingNote(ledger.balanceDueCents, reportedPendingCents(reports)) : null
-  const today = pacificDateInput()
+  const showBalanceActions = Boolean(ledger && (ledger.state === 'paid' || ledger.state === 'owed'))
 
   async function onRefresh() {
     if (refreshing) return
@@ -134,27 +126,24 @@ export function SheetDuesSection({
       syncError={desk.status?.syncError ?? null}
       zelleEmail={desk.settings.zelleEmail}
       memo={memoText}
-      pendingNote={pendingNote}
-      loggedPayments={
-        loading ? null : (
-          <LoggedPayments
-            reports={reports}
-            ready={reportsReady}
-            unavailable={reportsUnavailable}
-            unavailableMessage={paymentReportsUnavailableMessage(staff)}
-            error={reportsError}
-            canEdit={viewingSelf && !reportsUnavailable}
-            owedCents={ledger?.owedCents ?? 0}
-            memo={memoText}
+      balanceActions={
+        loading || !showBalanceActions || !ledger ? null : (
+          <DuesBalanceActions
+            responses={responses}
+            ready={responsesReady}
+            unavailable={responsesUnavailable}
+            unavailableMessage={duesResponsesUnavailableMessage(staff)}
+            error={responsesError}
+            canAct={viewingSelf && !responsesUnavailable}
+            balanceCents={ledger.balanceDueCents}
             choices={coverChoices(ledger, expenses)}
-            today={today}
-            onSave={async (draft, id) => {
-              const message = await savePaymentReport(draft, id)
+            onSave={async (draft, openId) => {
+              const message = await savePlayerResponse(draft, openId)
               if (!message) setToken((value) => value + 1)
               return message
             }}
-            onDelete={async (id) => {
-              const message = await deletePaymentReport(id)
+            onUndo={async (id) => {
+              const message = await undoPlayerResponse(id)
               if (!message) setToken((value) => value + 1)
               return message
             }}

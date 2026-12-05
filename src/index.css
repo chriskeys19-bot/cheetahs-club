@@ -2284,20 +2284,54 @@ div.record-select {
   margin: 4px 0 0;
 }
 
-.dues-pending {
-  margin-top: 10px;
+.preview-dues-nav {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 12px;
+  padding: 0 12px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+}
+
+.preview-dues-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   font-weight: 700;
+  color: var(--color-link);
+  border-bottom: 3px solid var(--color-nav-accent);
 }
 
-.dues-pending-clause {
-  color: var(--color-accent-ink);
-}
-
-.logged-payments {
+.dues-response {
   display: grid;
-  gap: 12px;
-  margin-top: 8px;
+  gap: 10px;
+  margin-top: 12px;
   min-width: 0;
+}
+
+.dues-response-status {
+  margin: 0;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.dues-response-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.dues-response-actions .button {
+  width: 100%;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.dues-response-actions .button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .cover-picks {

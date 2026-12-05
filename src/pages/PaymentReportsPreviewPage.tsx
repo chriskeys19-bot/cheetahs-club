@@ -1,15 +1,13 @@
 import { useState } from 'react'
-import { LoggedPayments } from '../components/LoggedPayments.tsx'
-import { PaymentReconciliation } from '../components/PaymentReconciliation.tsx'
+import { DuesBalanceActions } from '../components/DuesBalanceActions.tsx'
+import { DuesResponses } from '../components/DuesResponses.tsx'
 import { SheetDuesView } from '../components/SheetDuesView.tsx'
-import { pacificDateInput } from '../lib/format.ts'
 import {
-  balancePendingNote,
   coverChoices,
-  reportedPendingCents,
-  type PaymentReport,
-  type PaymentReportDraft,
-} from '../lib/paymentReports.ts'
+  openClarificationCount,
+  type PlayerResponse,
+  type ResponseDraft,
+} from '../lib/duesResponses.ts'
 import { buildPlayerLedger, zelleMemo, type LedgerExpense, type SheetAccount } from '../lib/sheetLedger.ts'
 
 const BEN = '99999999-9999-4999-8999-999999999999'
@@ -71,92 +69,92 @@ const expenses: LedgerExpense[] = [
   },
 ]
 
-function seed(): PaymentReport[] {
+function seed(): PlayerResponse[] {
+  const now = '2026-12-01T20:00:00.000Z'
   return [
     {
-      id: 'reported-ben',
-      profileId: BEN,
-      amount: 4000,
-      paidOn: '2026-12-01',
-      method: 'zelle',
-      reference: 'ZF-1001',
-      note: 'Sent from the phone Zelle app.',
-      memo: 'CHW26BEN1114',
-      covers: [
-        { kind: 'game', label: 'Oct 25 · Alpha · Game #4, Fremont Central Park', sheetRow: 10, gameDate: '2026-10-25' },
-        { kind: 'game', label: 'Nov 2 · Cheetahs · Game #5, Milpitas', sheetRow: 12, gameDate: '2026-11-02' },
-      ],
-      status: 'reported',
-      rejectionReason: null,
+      id: 'open-anmol',
+      profileId: ANMOL,
+      kind: 'clarification',
+      status: 'open',
+      balanceCents: -8000,
+      note: 'The Nov 2 game looks like it was charged twice.',
+      reply: null,
+      covers: [{ kind: 'game', label: 'Nov 2 · Cheetahs · Game #5, Milpitas', sheetRow: 12, gameDate: '2026-11-02' }],
+      createdAt: now,
+      updatedAt: now,
       reviewedBy: null,
       reviewedAt: null,
-      createdAt: '2026-12-01T19:00:00.000Z',
-      updatedAt: '2026-12-01T19:00:00.000Z',
     },
     {
-      id: 'confirmed-anmol',
-      profileId: ANMOL,
-      amount: 10000,
-      paidOn: '2026-11-18',
-      method: 'zelle',
-      reference: 'ZF-8841',
-      note: null,
-      memo: 'CHW26ANMOL1114',
-      covers: [{ kind: 'club_fee', label: 'Club fee', sheetRow: null, gameDate: null }],
-      status: 'confirmed',
-      rejectionReason: null,
-      reviewedBy: BEN,
-      reviewedAt: '2026-11-19T16:00:00.000Z',
-      createdAt: '2026-11-18T18:00:00.000Z',
-      updatedAt: '2026-11-19T16:00:00.000Z',
-    },
-    {
-      id: 'rejected-chris',
+      id: 'open-chris',
       profileId: CHRIS,
-      amount: 2500,
-      paidOn: '2026-11-02',
-      method: 'venmo',
-      reference: null,
-      note: 'Venmo to the club handle.',
-      memo: null,
+      kind: 'paid',
+      status: 'open',
+      balanceCents: -2500,
+      note: null,
+      reply: null,
       covers: [],
-      status: 'rejected',
-      rejectionReason: 'No matching deposit on the Chase statement.',
+      createdAt: '2026-11-20T20:00:00.000Z',
+      updatedAt: '2026-11-20T20:00:00.000Z',
+      reviewedBy: null,
+      reviewedAt: null,
+    },
+    {
+      id: 'resolved-saro',
+      profileId: BEN,
+      kind: 'clarification',
+      status: 'resolved',
+      balanceCents: -1500,
+      note: 'Membership looked paid already.',
+      reply: 'The sheet credit covers that. Balance is the games only.',
+      covers: [{ kind: 'club_fee', label: 'Club fee', sheetRow: null, gameDate: null }],
+      createdAt: '2026-11-12T20:00:00.000Z',
+      updatedAt: '2026-11-13T20:00:00.000Z',
       reviewedBy: BEN,
-      reviewedAt: '2026-11-04T16:00:00.000Z',
-      createdAt: '2026-11-02T18:00:00.000Z',
-      updatedAt: '2026-11-04T16:00:00.000Z',
+      reviewedAt: '2026-11-13T20:00:00.000Z',
     },
   ]
 }
 
 export function PaymentReportsPreviewPage() {
-  const [reports, setReports] = useState<PaymentReport[]>(seed)
+  const [responses, setResponses] = useState<PlayerResponse[]>(seed)
   const ledger = buildPlayerLedger([account()], [])
   const memo = zelleMemo('Ben Thomas', null, '1114')
-  const today = pacificDateInput()
-  const mine = reports.filter((row) => row.profileId === BEN)
-  const pendingNote = balancePendingNote(ledger.balanceDueCents, reportedPendingCents(mine))
+  const benRows = responses.filter((row) => row.profileId === BEN)
+  const badge = openClarificationCount(responses)
 
-  async function onSave(draft: PaymentReportDraft, id: string | null): Promise<string | null> {
+  async function onSave(draft: ResponseDraft, openId: string | null): Promise<string | null> {
     const now = new Date().toISOString()
-    setReports((current) => {
-      if (id) {
+    setResponses((current) => {
+      if (openId) {
         return current.map((row) =>
-          row.id === id && row.status === 'reported' ? { ...row, ...draft, updatedAt: now } : row,
+          row.id === openId && row.status === 'open'
+            ? {
+                ...row,
+                ...draft,
+                note: draft.kind === 'paid' ? null : draft.note,
+                covers: draft.kind === 'paid' ? [] : draft.covers,
+                updatedAt: now,
+                createdAt: now,
+              }
+            : row,
         )
       }
       return [
         {
           id: crypto.randomUUID(),
           profileId: BEN,
-          status: 'reported',
-          rejectionReason: null,
+          status: 'open',
+          reply: null,
           reviewedBy: null,
           reviewedAt: null,
           createdAt: now,
           updatedAt: now,
-          ...draft,
+          kind: draft.kind,
+          balanceCents: draft.balanceCents,
+          note: draft.kind === 'paid' ? null : draft.note,
+          covers: draft.kind === 'paid' ? [] : draft.covers,
         },
         ...current,
       ]
@@ -164,31 +162,30 @@ export function PaymentReportsPreviewPage() {
     return null
   }
 
-  async function onDelete(id: string): Promise<string | null> {
-    setReports((current) => current.filter((row) => !(row.id === id && row.status === 'reported' && row.profileId === BEN)))
+  async function onUndo(id: string): Promise<string | null> {
+    setResponses((current) => current.filter((row) => !(row.id === id && row.status === 'open' && row.profileId === BEN)))
     return null
   }
 
-  async function onConfirm(id: string): Promise<string | null> {
+  async function closePaid(id: string, status: 'verified' | 'not_found'): Promise<string | null> {
     const now = new Date().toISOString()
-    setReports((current) =>
+    setResponses((current) =>
       current.map((row) =>
-        row.id === id && row.status === 'reported'
-          ? { ...row, status: 'confirmed', reviewedBy: BEN, reviewedAt: now, rejectionReason: null, updatedAt: now }
+        row.id === id && row.status === 'open' && row.kind === 'paid'
+          ? { ...row, status, reviewedBy: BEN, reviewedAt: now, updatedAt: now }
           : row,
       ),
     )
     return null
   }
 
-  async function onReject(id: string, reason: string): Promise<string | null> {
-    const rejection = reason.trim()
-    if (!rejection) return 'Add a reason for why the deposit was not found.'
+  async function onResolve(id: string, reply: string): Promise<string | null> {
     const now = new Date().toISOString()
-    setReports((current) =>
+    const note = reply.trim()
+    setResponses((current) =>
       current.map((row) =>
-        row.id === id && row.status === 'reported'
-          ? { ...row, status: 'rejected', rejectionReason: rejection, reviewedBy: BEN, reviewedAt: now, updatedAt: now }
+        row.id === id && row.status === 'open' && row.kind === 'clarification'
+          ? { ...row, status: 'resolved', reply: note.length > 0 ? note : null, reviewedBy: BEN, reviewedAt: now, updatedAt: now }
           : row,
       ),
     )
@@ -199,10 +196,10 @@ export function PaymentReportsPreviewPage() {
     <main className="page dues-desk">
       <header className="page-intro span-all">
         <p className="kicker">Preview</p>
-        <h1>Payment reports</h1>
+        <h1>Dues responses</h1>
         <p className="lede">
-          Fixture data for logging a payment and the treasurer check. The sheet balance stays -$40.00. These rows are
-          not from Supabase.
+          Fixture data. Paid and Need clarification do not change the -$40.00 sheet balance. These rows are not from
+          Supabase.
         </p>
       </header>
       <div id="player-log">
@@ -227,36 +224,40 @@ export function PaymentReportsPreviewPage() {
           duesLink={null}
           wrongLink={false}
           invalidLink={false}
-          pendingNote={pendingNote}
-          loggedPayments={
-            <LoggedPayments
-              reports={mine}
+          balanceActions={
+            <DuesBalanceActions
+              responses={benRows}
               ready
               unavailable={false}
               unavailableMessage=""
               error={null}
-              canEdit
-              owedCents={ledger.owedCents}
-              memo={memo}
+              canAct
+              balanceCents={ledger.balanceDueCents}
               choices={coverChoices(ledger, expenses)}
-              today={today}
               onSave={onSave}
-              onDelete={onDelete}
+              onUndo={onUndo}
             />
           }
           headingId="preview-player-log"
         />
       </div>
       <div id="admin-reconcile">
-        <PaymentReconciliation
+        <nav className="preview-dues-nav" id="dues-nav-badge" aria-label="Dues navigation sample">
+          <span className="preview-dues-link">
+            Dues
+            {badge > 0 ? <span className="nav-count">{badge}</span> : null}
+          </span>
+        </nav>
+        <DuesResponses
           isAdmin
-          reports={reports}
+          responses={responses}
           names={names}
           loading={false}
           unavailable={false}
           error={null}
-          onConfirm={onConfirm}
-          onReject={onReject}
+          onVerify={(id) => closePaid(id, 'verified')}
+          onMiss={(id) => closePaid(id, 'not_found')}
+          onResolve={onResolve}
         />
       </div>
     </main>

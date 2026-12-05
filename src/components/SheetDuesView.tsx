@@ -51,25 +51,6 @@ function CopyLine({ label, value }: { label: string; value: string }) {
   )
 }
 
-function PendingNote({ note }: { note: string }) {
-  const splitAt = note.indexOf(' · ')
-  const balance = splitAt === -1 ? note : note.slice(0, splitAt)
-  const pending = splitAt === -1 ? '' : note.slice(splitAt + 3)
-  return (
-    <p className="dues-status dues-pending">
-      <span>{balance}</span>
-      {pending ? (
-        <span className="dues-status-item">
-          <span className="dues-status-sep" aria-hidden="true">
-            {' · '}
-          </span>
-          <span className="dues-pending-clause">{pending}</span>
-        </span>
-      ) : null}
-    </p>
-  )
-}
-
 function standingClass(tone: PaymentTone): string {
   if (tone === 'pending') return 'tag tag-gold tag-sentence'
   if (tone === 'paid') return 'tag tag-navy tag-sentence'
@@ -234,8 +215,7 @@ export function SheetDuesView({
   duesLink,
   wrongLink,
   invalidLink,
-  pendingNote = null,
-  loggedPayments = null,
+  balanceActions = null,
   absentLabel = 'Your name is not on the latest club sheet. A captain can link the sheet name to you.',
   headingId = 'sheet-dues-heading',
 }: {
@@ -259,8 +239,7 @@ export function SheetDuesView({
   duesLink: string | null
   wrongLink: boolean
   invalidLink: boolean
-  pendingNote?: string | null
-  loggedPayments?: ReactNode
+  balanceActions?: ReactNode
   absentLabel?: string
   headingId?: string
 }) {
@@ -337,7 +316,7 @@ export function SheetDuesView({
               <strong>{duesBalanceStat(ledger.balanceDueCents).value}</strong>
             </li>
           </ul>
-          {pendingNote ? <PendingNote note={pendingNote} /> : null}
+          {balanceActions}
           <DuesStandingLine ledger={ledger} />
           <p className="fine-print">
             This is the sheet total. A negative number is what you owe the club. A positive number is a credit.
@@ -362,7 +341,6 @@ export function SheetDuesView({
               <CopyLine label="Memo" value={memo} />
             </div>
           ) : null}
-          {loggedPayments}
           {clubLines.length > 0 ? (
             <article className="info-card">
               <h3>Club fees</h3>
@@ -386,12 +364,7 @@ export function SheetDuesView({
           ) : null}
           {ledger.paymentNotes ? <p className="fine-print dues-notes">Payment notes: {ledger.paymentNotes}</p> : null}
         </>
-      ) : (
-        <>
-          {pendingNote ? <PendingNote note={pendingNote} /> : null}
-          {loggedPayments}
-        </>
-      )}
+      ) : null}
       {duesLink ? (
         <div className="zelle-line">
           <p>
