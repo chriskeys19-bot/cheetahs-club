@@ -339,6 +339,9 @@ export function SheetDuesView({
               <p>Send {formatCents(ledger.owedCents)}. Put the memo on the payment so it matches your dues.</p>
               <CopyLine label="Send to" value={zelleEmail} />
               <CopyLine label="Memo" value={memo} />
+              <p className="zelle-memo-note" role="note">
+                Don't forget to add the player name in the memo line.
+              </p>
             </div>
           ) : null}
           {clubLines.length > 0 ? (
