@@ -2321,6 +2321,15 @@ div.record-select {
   border-radius: 14px;
 }
 
+.zelle-memo-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-accent);
+  color: var(--color-text-on-accent);
+  font-weight: 700;
+}
+
 .zelle-line {
   display: flex;
   flex-wrap: wrap;
