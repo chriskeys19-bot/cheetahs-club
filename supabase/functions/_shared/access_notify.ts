@@ -1,5 +1,6 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.81.1'
 import {
+  accountKindFromFlags,
   approverIds,
   approverMessage,
   decisionMessage,
@@ -36,6 +37,24 @@ async function userEmail(admin: SupabaseClient, userId: string): Promise<{ email
   return { email, name }
 }
 
+async function requesterKind(
+  admin: SupabaseClient,
+  userId: string,
+  note: string | null,
+): Promise<'player' | 'parent' | 'member'> {
+  let profile = await admin.from('profiles').select('is_player, is_guardian, is_supporter').eq('id', userId).maybeSingle()
+  if (profile.error && /is_supporter/i.test(profile.error.message)) {
+    profile = await admin.from('profiles').select('is_player, is_guardian').eq('id', userId).maybeSingle()
+  }
+  const row = profile.data && typeof profile.data === 'object' ? (profile.data as Record<string, unknown>) : null
+  return accountKindFromFlags({
+    isPlayer: typeof row?.is_player === 'boolean' ? row.is_player : null,
+    isGuardian: typeof row?.is_guardian === 'boolean' ? row.is_guardian : null,
+    isSupporter: row?.is_supporter === true ? true : row?.is_supporter === false ? false : null,
+    note,
+  })
+}
+
 async function teamNames(admin: SupabaseClient, requestId: string): Promise<{ ids: string[]; names: string[] }> {
   const links = await admin.from('access_request_teams').select('team_id').eq('request_id', requestId)
   const ids = Array.isArray(links.data)
@@ -61,6 +80,7 @@ async function teamNames(admin: SupabaseClient, requestId: string): Promise<{ id
 async function approverRecipients(
   admin: SupabaseClient,
   requestedTeamIds: string[],
+  clubWide = false,
 ): Promise<{ email: string; messageName: string }[]> {
   const profiles = await admin.from('profiles').select('id, role, access_status, full_name').in('role', ['admin', 'captain'])
   const memberships = requestedTeamIds.length
@@ -98,6 +118,7 @@ async function approverRecipients(
   const ids = approverIds(
     staff.map((person) => ({ id: person.id, role: person.role, active: person.active, teamIds: person.teamIds })),
     requestedTeamIds,
+    clubWide,
   )
   const recipients: { email: string; messageName: string }[] = []
   for (const id of ids) {
@@ -139,7 +160,8 @@ export async function notifyApprovers(admin: SupabaseClient, requestId: string):
 
   try {
     const sides = await teamNames(admin, requestId)
-    const recipients = await approverRecipients(admin, sides.ids)
+    const kind = await requesterKind(admin, loaded.data.user_id, loaded.data.note)
+    const recipients = await approverRecipients(admin, sides.ids, kind === 'member')
     const requester = await userEmail(admin, loaded.data.user_id)
     if (!requester || recipients.length === 0) {
       // Nobody to mail. Leave the claim so a reload does not retry forever.
@@ -158,6 +180,7 @@ export async function notifyApprovers(admin: SupabaseClient, requestId: string):
       note: loaded.data.note,
       reviewUrl: `${appOrigin()}/access`,
       fromName: smtpSettings()?.fromName ?? 'Cheetahs Cricket Club',
+      accountKind: kind,
     })
     const mailed = await sendAll(recipients.map((person) => ({ to: person.email, message })))
     if (!mailed) await release()
@@ -213,11 +236,13 @@ export async function notifyRequester(
       }
     }
     const roleName = request.assigned_role === 'captain' ? 'captain' : request.assigned_role === 'player' ? 'player' : null
+    const kind = await requesterKind(admin, request.user_id, request.note)
     const message = decisionMessage({
       decision: request.status,
       requesterName: profileName || requester.email,
       teamName,
       roleName,
+      accountKind: kind,
       signInUrl: `${appOrigin()}/login`,
       fromName: smtpSettings()?.fromName ?? 'Cheetahs Cricket Club',
     })

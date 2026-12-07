@@ -6,6 +6,7 @@ import { GuardianDesk } from '../components/GuardianDesk.tsx'
 import { SearchField } from '../components/SearchField.tsx'
 import { ResetPasswordDialog, type ResetMember } from '../components/ResetPasswordDialog.tsx'
 import { RoleNote } from '../components/RoleNote.tsx'
+import { clubFeaturesReady, setClubMember } from '../lib/clubMembers.ts'
 import { compareMembers, loadMembers, setMemberRole } from '../lib/members.ts'
 import { filterByQuery } from '../lib/search.ts'
 import type { ChosenPlayer } from '../lib/guardians.ts'
@@ -43,6 +44,17 @@ export function MembersPage() {
   const [preset, setPreset] = useState<{ guardian: MemberHit | null; player: ChosenPlayer | null } | null>(null)
   const staff = canManageClub(profile?.role)
   const [toast, setToast] = useState<{ id: number; tone: 'success' | 'error'; message: string } | null>(null)
+  const [clubReady, setClubReady] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    clubFeaturesReady().then((ready) => {
+      if (!cancelled) setClubReady(ready)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     if (!isAdmin) return
@@ -111,8 +123,9 @@ export function MembersPage() {
         <h1>Members</h1>
         <p className="lede">
           Everyone with a Cheetahs account. Join links still create players. An admin can switch a
-          player to captain, or a captain back to player, and can send a password reset. Captains and
-          admins approve parent links here.
+          player to captain, or a captain back to player, and can send a password reset.
+          {clubReady ? ' An admin can also grant club-member access, which is the whole club and not a side.' : ''}{' '}
+          Captains and admins approve parent links here.
         </p>
       </header>
       {isAdmin ? <AdminNav /> : null}
@@ -179,7 +192,8 @@ export function MembersPage() {
                           {member.player_code ? <p className="fine-print">Player code {member.player_code}</p> : null}
                         </div>
                         <span className={roleTagClass(member.role)}>{roleLabel(member.role)}</span>
-                        {member.is_player === false ? <span className="tag tag-gold">Parent only</span> : null}
+                        {member.is_supporter ? <span className="tag tag-gold">Club member</span> : null}
+                        {member.is_player === false && !member.is_supporter ? <span className="tag tag-gold">Parent only</span> : null}
                         {member.is_guardian && member.is_player !== false ? <span className="tag">Also a parent</span> : null}
                         {member.managed ? <span className="tag">No login</span> : null}
                       </div>
@@ -193,7 +207,12 @@ export function MembersPage() {
                       {!mine && member.role === 'admin' ? (
                         <p className="fine-print">Admins are listed here. This screen changes players and captains.</p>
                       ) : null}
-                      {editable ? (
+                      {member.is_supporter && !mine ? (
+                        <p className="fine-print">
+                          Club members are not captains and are not on a side. Return them to a player before changing the role.
+                        </p>
+                      ) : null}
+                      {editable && !member.is_supporter ? (
                         <form
                           className="member-role"
                           onSubmit={(event) => {
@@ -234,6 +253,48 @@ export function MembersPage() {
                         </p>
                       ) : null}
                       <div className="card-actions">
+                        {isAdmin && clubReady && !mine && !member.managed && member.role === 'player' ? (
+                          <button
+                            type="button"
+                            className="button button-quiet"
+                            disabled={busy}
+                            onClick={() => {
+                              const enabling = member.is_supporter !== true
+                              const warning = enabling
+                                ? `Make ${name} a club member? They leave every side, drop out of dues and Splitwise, and see the whole club instead.`
+                                : `Return ${name} to the player list? They will not be on a side until you add one.`
+                              if (!window.confirm(warning)) return
+                              setPendingId(member.id)
+                              setRowError(null)
+                              void setClubMember(member.id, enabling).then((message) => {
+                                setPendingId(null)
+                                if (message) {
+                                  setRowError({ id: member.id, message })
+                                  return
+                                }
+                                setRows((current) =>
+                                  current?.map((item) =>
+                                    item.id === member.id
+                                      ? {
+                                          ...item,
+                                          is_supporter: enabling,
+                                          is_player: !enabling,
+                                          is_guardian: enabling ? false : item.is_guardian,
+                                        }
+                                      : item,
+                                  ) ?? current,
+                                )
+                                setToast({
+                                  id: Date.now(),
+                                  tone: 'success',
+                                  message: enabling ? `${name} can now see the club.` : `${name} is a player again.`,
+                                })
+                              })
+                            }}
+                          >
+                            {member.is_supporter ? 'Return to player' : 'Make club member'}
+                          </button>
+                        ) : null}
                         {!member.managed ? (
                         <button
                           type="button"

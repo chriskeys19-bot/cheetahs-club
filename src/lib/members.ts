@@ -56,6 +56,7 @@ function parseMember(value: unknown): ClubMember | null {
     role: row.role,
     is_player: typeof row.is_player === 'boolean' ? row.is_player : undefined,
     is_guardian: typeof row.is_guardian === 'boolean' ? row.is_guardian : undefined,
+    is_supporter: typeof row.is_supporter === 'boolean' ? row.is_supporter : undefined,
     managed: typeof row.managed === 'boolean' ? row.managed : undefined,
     player_code: typeof row.player_code === 'string' ? row.player_code : null,
   }

@@ -18,6 +18,10 @@ export type AccessQueueRow = {
   decidedAt: string | null
   assignedTeamId: string | null
   assignedRole: AssignableRole | null
+  /** Missing until the club-member migration is applied. */
+  isPlayer?: boolean
+  isGuardian?: boolean
+  isSupporter?: boolean
 }
 
 export type MyAccessRequest = {
@@ -53,6 +57,10 @@ function accessError(message: string): string {
   if (lower.includes('captains can only reject')) return 'You can reject a request only when it includes a side you captain.'
   if (lower.includes('request is not pending')) return 'That request was already decided.'
   if (lower.includes('request not found')) return 'That request is no longer in the queue.'
+  if (lower.includes('club members are not placed')) return 'A club member is not placed on a side.'
+  if (lower.includes('club members cannot be captains') || lower.includes('cannot be captains')) {
+    return 'A club member or parent is not approved as a captain.'
+  }
   if (lower.includes('choose a side')) return 'Choose a side.'
   if (lower.includes('invalid role')) return 'Choose player or captain.'
   if (lower.includes('staff role required') || lower.includes('active member required')) {
@@ -97,6 +105,9 @@ function parseQueueRow(value: unknown): AccessQueueRow | null {
     decidedAt: typeof row.decided_at === 'string' ? row.decided_at : null,
     assignedTeamId: typeof row.assigned_team_id === 'string' ? row.assigned_team_id : null,
     assignedRole,
+    isPlayer: row.is_player === true ? true : row.is_player === false ? false : undefined,
+    isGuardian: row.is_guardian === true ? true : row.is_guardian === false ? false : undefined,
+    isSupporter: row.is_supporter === true ? true : row.is_supporter === false ? false : undefined,
   }
 }
 
@@ -138,7 +149,7 @@ export async function requestAccess(input: {
   password: string
   teamIds: string[]
   note: string
-  accountKind?: 'player' | 'parent'
+  accountKind?: 'player' | 'parent' | 'member'
   links?: { playerId: string | null; code: string | null; relationship: 'parent' | 'guardian' }[]
 }): Promise<{ mailed: boolean; error: string | null }> {
   const { data, error } = await postFunction<{ ok?: boolean; mailed?: boolean }>('request-access', {
@@ -242,7 +253,7 @@ async function sendDecision(requestId: string): Promise<string | null> {
 
 export async function approveAccessRequest(input: {
   requestId: string
-  teamId: string
+  teamId: string | null
   role: AssignableRole
 }): Promise<{ error: string | null; emailNote: string | null }> {
   if (!supabase) return { error: 'Supabase is not configured.', emailNote: null }

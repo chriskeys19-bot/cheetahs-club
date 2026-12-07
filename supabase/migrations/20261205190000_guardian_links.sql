@@ -1362,26 +1362,11 @@ create policy profiles_select_ward on public.profiles
 comment on policy profiles_select_ward on public.profiles is
   'An approved guardian can read the child profile, including the player code.';
 
-create policy profiles_select_actor on public.profiles
-  for select
-  to authenticated
-  using (
-    exists (
-      select 1
-      from public.poll_votes as v
-      where v.acted_by = profiles.id
-        and (select public.can_act_for(v.voter_id))
-    )
-    or exists (
-      select 1
-      from public.dues_player_responses as r
-      where r.acted_by = profiles.id
-        and (select public.can_act_for(r.profile_id))
-    )
-  );
-
-comment on policy profiles_select_actor on public.profiles is
-  'Someone who can act for a player can read the name of the person who voted or marked dues for that player.';
+-- profiles_select_actor is created later in this file, after
+-- dues_player_responses.acted_by and poll_votes.acted_by exist. Creating it
+-- here fails on a fresh database because those columns are not there yet.
+-- Prod applied this migration as version 20261205190545, with the policy
+-- moved by hand. Do not re-run that version.
 
 -- ---------------------------------------------------------------------------
 -- Access approval does not put a parent-only account on a side.
@@ -1773,9 +1758,15 @@ grant execute on function public.list_club_members() to service_role;
 alter table public.dues_player_responses
   add column acted_by uuid references public.profiles (id) on delete set null;
 
+-- The existing stamp trigger rewrites profile_id to auth.uid() and rejects
+-- the backfill when nobody is signed in. Turn it off for this update only.
+alter table public.dues_player_responses disable trigger dues_player_responses_stamp;
+
 update public.dues_player_responses
   set acted_by = profile_id
 where acted_by is null;
+
+alter table public.dues_player_responses enable trigger dues_player_responses_stamp;
 
 create index dues_player_responses_acted_by_idx
   on public.dues_player_responses (acted_by);
@@ -2148,9 +2139,16 @@ create policy splitwise_expenses_select_own_or_staff on public.splitwise_expense
 alter table public.poll_votes
   add column acted_by uuid references public.profiles (id) on delete set null;
 
+-- poll_votes_guard sets voter_id from auth.uid() and rejects a session-less
+-- backfill. Disable it around this update, then the replacement function
+-- below takes over the same trigger.
+alter table public.poll_votes disable trigger poll_votes_guard;
+
 update public.poll_votes
   set acted_by = voter_id
 where acted_by is null;
+
+alter table public.poll_votes enable trigger poll_votes_guard;
 
 do $$
 declare
@@ -2184,6 +2182,28 @@ comment on column public.poll_votes.acted_by is
 
 comment on table public.poll_votes is
   'One row per player per poll. The player or an approved guardian can replace it. The latest answer wins. Totals still come from poll_tallies() and do not list voters.';
+
+-- Both acted_by columns exist now, so this policy can be parsed.
+create policy profiles_select_actor on public.profiles
+  for select
+  to authenticated
+  using (
+    exists (
+      select 1
+      from public.poll_votes as v
+      where v.acted_by = profiles.id
+        and (select public.can_act_for(v.voter_id))
+    )
+    or exists (
+      select 1
+      from public.dues_player_responses as r
+      where r.acted_by = profiles.id
+        and (select public.can_act_for(r.profile_id))
+    )
+  );
+
+comment on policy profiles_select_actor on public.profiles is
+  'Someone who can act for a player can read the name of the person who voted or marked dues for that player.';
 
 create or replace function private.guard_poll_vote()
 returns trigger

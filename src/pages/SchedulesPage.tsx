@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import { useAuth } from '../auth/useAuth.ts'
 import { useViewing } from '../components/viewing-context.ts'
-import { eventForChildTeams } from '../lib/guardians.ts'
+import { eventForChildTeams, showingOneSide } from '../lib/guardians.ts'
 import { FixtureForm } from '../components/FixtureForm.tsx'
 import { GameCard } from '../components/GameCard.tsx'
 import { MonthCalendar } from '../components/MonthCalendar.tsx'
@@ -122,10 +122,11 @@ export function SchedulesPage() {
     }
   }, [token])
 
+  const oneSide = showingOneSide(viewing)
   const scoped = useMemo(() => {
-    if (!rows || !viewing.viewingChild) return rows
+    if (!rows || !oneSide) return rows
     return rows.filter((event) => eventForChildTeams(event, viewing.teamIds))
-  }, [rows, viewing.viewingChild, viewing.teamIds])
+  }, [rows, oneSide, viewing.teamIds])
   const activeTeamIds = viewing.viewingChild ? viewing.teamIds : myTeamIds
 
   const visible = useMemo(() => {
@@ -223,10 +224,12 @@ export function SchedulesPage() {
           games, practice, activities (including each date in a series), and the other dated
           items already in the clubhouse.
         </p>
-        {viewing.viewingChild ? (
+        {oneSide ? (
           <p className="fine-print">
             Showing {viewing.subjectName ?? 'this player'}’s sides, plus club-wide Wednesday practice.
           </p>
+        ) : viewing.clubWide ? (
+          <p className="fine-print">Showing every side: Alpha, Beta, and Gamma, plus club-wide practice.</p>
         ) : null}
       </header>
       <RoleNote ready={profileReady} restricted={!staff}>

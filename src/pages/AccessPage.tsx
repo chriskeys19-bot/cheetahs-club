@@ -9,7 +9,7 @@ import {
   rejectAccessRequest,
   type AccessQueueRow,
 } from '../lib/access.ts'
-import { defaultTeamId } from '../lib/accessRules.ts'
+import { approvalNotice, defaultTeamId } from '../lib/accessRules.ts'
 import { formatWhen } from '../lib/format.ts'
 import { canManageClub, roleLabel, type AssignableRole } from '../lib/types.ts'
 
@@ -51,25 +51,32 @@ export function AccessPage() {
 
   async function onApprove(row: AccessQueueRow) {
     const draft = drafts[row.id]
-    if (!draft?.teamId || pendingId) return
+    const supporter = row.isSupporter === true
+    if (pendingId) return
+    if (!supporter && !draft?.teamId) return
     setPendingId(row.id)
     setError(null)
     setNotice(null)
     const result = await approveAccessRequest({
       requestId: row.id,
-      teamId: draft.teamId,
-      role: row.canSetRole ? draft.role : 'player',
+      teamId: supporter ? null : draft?.teamId ?? null,
+      role: row.canSetRole ? draft?.role ?? 'player' : 'player',
     })
     setPendingId(null)
     if (result.error) {
       setError(result.error)
       return
     }
-    const teamName = row.assignableTeamNames[row.assignableTeamIds.indexOf(draft.teamId)] ?? 'that side'
+    const teamName = row.assignableTeamNames[row.assignableTeamIds.indexOf(draft?.teamId ?? '')] ?? 'that side'
     setNotice(
-      result.emailNote
-        ? `${row.fullName || row.email || 'They'} can now play with ${teamName}. ${result.emailNote}`
-        : `${row.fullName || row.email || 'They'} can now play with ${teamName}.`,
+      approvalNotice({
+        name: row.fullName || row.email || 'They',
+        teamName,
+        isPlayer: row.isPlayer,
+        isSupporter: row.isSupporter,
+        note: row.note,
+        emailNote: result.emailNote,
+      }),
     )
     notifyAccessChanged()
     setListToken((value) => value + 1)
@@ -109,8 +116,9 @@ export function AccessPage() {
         <p className="kicker">Clubhouse</p>
         <h1>Access requests</h1>
         <p className="lede">
-          People who open the public sign-up link wait here. Admins can approve any side. Captains
-          can approve a request only when it includes a side they captain, and only as a player.
+          People who open the public sign-up link wait here. Admins can approve any request. Captains
+          approve a player onto a side they captain, a parent for a player on their side, or a club
+          member with no side. Parents and club members are not placed on a side.
         </p>
       </header>
       <RoleNote ready={profileReady} restricted={!staff}>
@@ -154,13 +162,25 @@ export function AccessPage() {
                 const busy = pendingId === row.id
                 return (
                   <li key={row.id} className="info-card">
-                    <p className="team-name">{row.fullName || row.email || 'New player'}</p>
+                    <p className="team-name">{row.fullName || row.email || (row.isSupporter ? 'New club member' : row.isPlayer === false ? 'New parent' : 'New player')}</p>
                     {row.email ? <p className="fine-print">{row.email}</p> : null}
                     <p className="fine-print">
-                      Asked for {row.requestedTeamNames.join(', ') || 'a side'} · {formatWhen(row.createdAt)}
+                      {row.isSupporter
+                        ? 'Club member · no side'
+                        : row.isPlayer === false
+                          ? `Parent / guardian · ${row.requestedTeamNames.join(', ') || 'their player'}`
+                          : `Asked for ${row.requestedTeamNames.join(', ') || 'a side'}`}{' '}
+                      · {formatWhen(row.createdAt)}
                     </p>
                     {row.note ? <p>{row.note}</p> : null}
-                    <label htmlFor={`team-${row.id}`}>Side to assign</label>
+                    {row.isSupporter ? (
+                      <p className="fine-print">
+                        They see the whole club. They are not placed on a side, not charged dues, and not added to Splitwise.
+                      </p>
+                    ) : null}
+                    {row.isSupporter ? null : (
+                    <>
+                    <label htmlFor={`team-${row.id}`}>{row.isPlayer === false ? "Player’s side" : 'Side to assign'}</label>
                     <select
                       id={`team-${row.id}`}
                       value={draft?.teamId ?? ''}
@@ -197,15 +217,19 @@ export function AccessPage() {
                           <option value="captain">Captain</option>
                         </select>
                       </>
+                    ) : row.isPlayer === false ? (
+                      <p className="fine-print">They join as a parent. They are not placed on a side and are not charged dues.</p>
                     ) : (
                       <p className="fine-print">They join as a player. An admin can change that later.</p>
+                    )}
+                    </>
                     )}
                     <div className="card-actions">
                       <button
                         type="button"
                         className="button button-gold"
                         onClick={() => void onApprove(row)}
-                        disabled={busy || !draft?.teamId}
+                        disabled={busy || (!row.isSupporter && !draft?.teamId)}
                       >
                         {busy ? 'Saving…' : 'Approve'}
                       </button>
@@ -232,7 +256,11 @@ export function AccessPage() {
                 <p className="team-name">{row.fullName || row.email || 'Player'}</p>
                 <p className="fine-print">
                   {row.status === 'approved'
-                    ? `Approved as ${roleLabel(row.assignedRole ?? 'player')}`
+                    ? row.isSupporter
+                      ? 'Approved as a club member'
+                      : row.isPlayer === false
+                        ? 'Approved as a parent'
+                        : `Approved as ${roleLabel(row.assignedRole ?? 'player')}`
                     : 'Declined'}
                   {row.decidedAt ? ` · ${formatWhen(row.decidedAt)}` : ''}
                 </p>

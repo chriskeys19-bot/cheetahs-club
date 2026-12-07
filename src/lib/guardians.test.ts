@@ -11,6 +11,8 @@ import {
   normalizePlayerCode,
   peopleUsingApp,
   shouldSkipSplitwise,
+  showingOneSide,
+  supporterAccount,
 } from './guardians.ts'
 
 const GAMMA = '33333333-3333-4333-8333-333333333333'
@@ -38,6 +40,17 @@ test('parent-only accounts and the club login stay off the dues roster and playi
   assert.equal(matchSheetName('Priya Shah', [parent, managed], []), null)
   assert.equal(matchSheetName('Asha Shah', [parent, managed, club], []), 'kid')
   assert.equal(matchSheetName('Cheetahs Club', [club, managed], []), null)
+})
+
+test('a club member is not a player and the side filter lifts for the whole club', () => {
+  assert.equal(supporterAccount({ is_player: false, is_supporter: true }), true)
+  assert.equal(supporterAccount({ is_player: true, is_supporter: false }), false)
+  assert.equal(supporterAccount({ is_player: false }), false)
+  assert.equal(countsAsPlayer({ fullName: 'Sam Okonkwo', isPlayer: false }), false)
+  assert.equal(shouldSkipSplitwise({ isPlayer: false, managed: false }), true)
+  assert.equal(showingOneSide({ viewingChild: true, clubWide: false }), true)
+  assert.equal(showingOneSide({ viewingChild: true, clubWide: true }), false)
+  assert.equal(showingOneSide({ viewingChild: false, clubWide: true }), false)
 })
 
 test('splitwise skips parent-only and managed profiles', () => {

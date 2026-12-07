@@ -3,6 +3,7 @@ import { feedbackCategoryLabel, splitFeedbackBody } from '../lib/feedback.ts'
 import { isClubRole, roleLabel, type FeedbackRow } from '../lib/types.ts'
 
 function filedAs(role: string | null): string {
+  if (role === 'member') return 'Club member'
   if (isClubRole(role)) return roleLabel(role)
   return 'Member'
 }

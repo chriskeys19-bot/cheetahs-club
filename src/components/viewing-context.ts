@@ -11,7 +11,13 @@ export type ViewingValue = {
   selfIsPlayer: boolean
   wards: Ward[]
   overview: GuardianOverview | null
+  /** Whole-club schedules and announcements, instead of one side. */
+  clubWide: boolean
+  /** Players and parents can flip this. Club members are always club-wide. */
+  showClubSwitch: boolean
+  supporter: boolean
   setSubjectId: (id: string) => void
+  setClubWide: (clubWide: boolean) => void
   reload: () => void
 }
 
@@ -30,7 +36,11 @@ export function useViewing(): ViewingValue {
       selfIsPlayer: true,
       wards: [],
       overview: null,
+      clubWide: false,
+      showClubSwitch: false,
+      supporter: false,
       setSubjectId: () => {},
+      setClubWide: () => {},
       reload: () => {},
     }
   }

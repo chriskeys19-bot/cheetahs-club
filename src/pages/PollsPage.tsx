@@ -134,7 +134,9 @@ export function PollsPage() {
           One answer per player while a poll is open. If a parent and the player both answer, the latest one is kept,
           and the poll shows who answered. Counts stay visible.
         </p>
-        {viewing.viewingChild ? (
+        {viewing.supporter ? (
+          <p className="fine-print">Your vote counts for you. It is not tied to a side.</p>
+        ) : viewing.viewingChild ? (
           <p className="fine-print">Answering for {viewing.subjectName ?? 'the selected player'}.</p>
         ) : null}
       </header>

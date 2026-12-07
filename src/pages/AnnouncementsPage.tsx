@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/useAuth.ts'
 import { useViewing } from '../components/viewing-context.ts'
-import { announcementMatchesTeams } from '../lib/guardians.ts'
+import { announcementMatchesTeams, showingOneSide } from '../lib/guardians.ts'
 import { loadTeams } from '../lib/teams.ts'
 import { AnnouncementBoard } from '../components/AnnouncementBoard.tsx'
 import { AnnouncementForm } from '../components/AnnouncementForm.tsx'
@@ -92,8 +92,9 @@ export function AnnouncementsPage() {
     setToken((value) => value + 1)
   }
 
+  const oneSide = showingOneSide(viewing)
   const childTeams = teams.filter((team) => viewing.teamIds.includes(team.id))
-  const shown = !viewing.viewingChild || !rows
+  const shown = !oneSide || !rows
     ? rows
     : rows.filter((row) => announcementMatchesTeams(row.title, row.body, childTeams))
 
@@ -106,8 +107,10 @@ export function AnnouncementsPage() {
           Club-wide notes from captains and admins. The board opens on what is still useful. Older notes stay available
           when you ask for them.
         </p>
-        {viewing.viewingChild ? (
+        {oneSide ? (
           <p className="fine-print">Showing notes that name {viewing.subjectName ?? 'this player'}’s side.</p>
+        ) : viewing.clubWide ? (
+          <p className="fine-print">Showing notes for the whole club.</p>
         ) : null}
       </header>
       <RoleNote ready={profileReady} restricted={!staff}>

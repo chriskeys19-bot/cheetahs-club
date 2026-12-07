@@ -984,7 +984,16 @@ a.identity-name:focus-visible {
   color: var(--color-badge-captain-fg);
 }
 
+.preview-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 16px 24px;
+}
+
 .role-player,
+.role-member,
 .role-pending {
   background: transparent;
   color: var(--color-badge-player-fg);

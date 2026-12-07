@@ -105,6 +105,11 @@ test('approver mail goes to active admins and captains of the requested sides', 
   assert.deepEqual(approverIds(staff, [ALPHA]), ['admin', 'alpha'])
   assert.equal(shouldNotifyApprover({ role: 'admin', active: true, teamIds: [], requestedTeamIds: [] }), true)
   assert.equal(
+    shouldNotifyApprover({ role: 'captain', active: true, teamIds: [], requestedTeamIds: [], clubWide: true }),
+    true,
+  )
+  assert.deepEqual(approverIds(staff, [], true), ['admin', 'alpha', 'beta'])
+  assert.equal(
     shouldNotifyApprover({ role: 'captain', active: true, teamIds: [BETA], requestedTeamIds: [ALPHA] }),
     false,
   )
@@ -154,4 +159,57 @@ test('approver and decision emails escape notes and skip the password', () => {
   })
   assert.match(rejected.text, /not able to approve/)
   assert.equal(rejected.text.includes('Cheetahs Alpha'), false)
+
+  const member = decisionMessage({
+    decision: 'approved',
+    requesterName: 'Sam',
+    teamName: null,
+    roleName: 'player',
+    signInUrl: 'https://cheetahs-club.pages.dev/login',
+    fromName: 'Cheetahs Cricket Club',
+    accountKind: 'member',
+  })
+  assert.match(member.text, /whole club/)
+  assert.equal(member.text.includes('play with'), false)
+  assert.equal(member.text.includes('with the club'), false)
+
+  const parent = decisionMessage({
+    decision: 'approved',
+    requesterName: 'Priya',
+    teamName: 'Cheetahs Gamma',
+    roleName: 'player',
+    signInUrl: 'https://cheetahs-club.pages.dev/login',
+    fromName: 'Cheetahs Cricket Club',
+    accountKind: 'parent',
+  })
+  assert.match(parent.text, /follow your player/)
+  assert.equal(parent.text.includes('Cheetahs Gamma'), false)
+})
+
+test('a club member signs up with no side and no player', () => {
+  const parsed = parseSignupInput({
+    email: 'sam@okonkwo.example',
+    full_name: 'Sam Okonkwo',
+    password: 'long-enough',
+    team_ids: [],
+    note: 'Alumni',
+    account_kind: 'member',
+  })
+  assert.equal(parsed.ok, true)
+  if (!parsed.ok) return
+  assert.equal(parsed.value.accountKind, 'member')
+  assert.deepEqual(parsed.value.teamIds, [])
+  assert.deepEqual(parsed.value.links, [])
+  assert.equal(
+    parseSignupInput({
+      email: 'sam@okonkwo.example',
+      full_name: 'Sam Okonkwo',
+      password: 'long-enough',
+      team_ids: [ALPHA],
+      account_kind: 'member',
+    }).ok,
+    false,
+  )
+  const choice = parseSignupChoice({ account_kind: 'member', note: '', full_name: 'Sam Okonkwo' })
+  assert.equal(choice.ok, true)
 })
