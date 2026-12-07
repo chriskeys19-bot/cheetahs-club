@@ -24,6 +24,7 @@ import {
   type StreamLive,
 } from '../lib/streamStatus.ts'
 import { linkExistingStream, requestStreamJob, updateStreamField, type StreamTextField } from '../lib/streams.ts'
+import { supporterAccount } from '../lib/guardians.ts'
 import { canManageClub, isClubRole, type ScheduleEvent } from '../lib/types.ts'
 import { StreamDialog } from './StreamDialog.tsx'
 import { StreamMark } from './streamIcons.tsx'
@@ -75,6 +76,7 @@ export function GameStreamControls({
     if (streamWithEarlyOverlay(stream, earlyOverlay) === stream) setEarlyOverlay(null)
   }, [earlyOverlay, stream])
   const showStream =
+    !supporterAccount(accountProfile) &&
     streamControlVisible({
       cheetahsLeague: cheetahs,
       completed,

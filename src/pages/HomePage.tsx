@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../auth/useAuth.ts'
 import { useViewing } from '../components/viewing-context.ts'
-import { announcementMatchesTeams, eventForChildTeams } from '../lib/guardians.ts'
+import { announcementMatchesTeams, eventForChildTeams, parentOnlyAccount, showingOneSide, supporterAccount } from '../lib/guardians.ts'
 import { GameCard } from '../components/GameCard.tsx'
 import { RichText } from '../components/RichText.tsx'
 import { ThisWeek } from '../components/ThisWeek.tsx'
@@ -27,7 +27,7 @@ import {
 } from '../lib/types.ts'
 
 export function HomePage() {
-  const { session, profile, profileReady, profileError } = useAuth()
+  const { session, profile, accountProfile, profileReady, profileError } = useAuth()
   const viewing = useViewing()
   const [dues, setDues] = useState<SplitwiseHome | null>(null)
   const [teams, setTeams] = useState<Team[]>([])
@@ -82,8 +82,9 @@ export function HomePage() {
     }
   }, [profileReady, session, profile?.role])
 
+  const oneSide = showingOneSide(viewing)
   const childTeams = teams.filter((team) => viewing.teamIds.includes(team.id))
-  const scopedAnnouncements = viewing.viewingChild
+  const scopedAnnouncements = oneSide
     ? announcementRows.filter((row) => announcementMatchesTeams(row.title, row.body, childTeams))
     : announcementRows
   const notice = boardNow ? leadAnnouncement(scopedAnnouncements, boardNow) : null
@@ -93,7 +94,7 @@ export function HomePage() {
     if (teams.length === 0) return true
     return isCheetahsLeagueGame(event, teams.find((team) => team.id === event.team_id)?.slug ?? null)
   })
-  const scopedGames = viewing.viewingChild
+  const scopedGames = oneSide
     ? leagueGames.filter((event) => eventForChildTeams(event, viewing.teamIds))
     : leagueGames
   const thisWeek = week ? eventsInPacificWeek(scopedGames, week.start, week.end) : []
@@ -108,11 +109,15 @@ export function HomePage() {
     setSchedule((rows) => rows.map((row) => (row.id === eventId ? { ...row, video_url: videoUrl } : row)))
   }
   const name = displayName(profile, session?.user.email)
-  const roleLine = profile
-    ? `You are signed in as ${roleLabel(profile.role).toLowerCase()}.`
-    : profileError
-      ? 'Your club role could not be loaded.'
-      : 'Checking your club role…'
+  const roleLine = supporterAccount(accountProfile)
+    ? 'You are signed in as a club member. This is the whole club: every side, with no dues and no team tools.'
+    : parentOnlyAccount(accountProfile)
+      ? 'You are signed in as a parent.'
+      : profile
+        ? `You are signed in as ${roleLabel(profile.role).toLowerCase()}.`
+        : profileError
+          ? 'Your club role could not be loaded.'
+          : 'Checking your club role…'
 
   return (
     <div className="page home-page">
@@ -153,7 +158,10 @@ export function HomePage() {
       )}
       </div>
       <aside className="home-aside">
-      {viewing.viewingChild ? (
+      {viewing.clubWide && !viewing.supporter ? (
+        <p className="fine-print">Showing every side.</p>
+      ) : null}
+      {viewing.viewingChild && !viewing.clubWide ? (
         <section className="panel home-dues" aria-labelledby="home-dues-heading">
           <div className="section-heading">
             <p className="kicker">Dues</p>

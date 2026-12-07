@@ -7,7 +7,7 @@ export const MAX_PEOPLE_PER_PLAYER = 2
 
 export const VIEWING_STORAGE_KEY = 'cheetahs.viewing-player'
 
-export type AccountKind = 'player' | 'parent'
+export type AccountKind = 'player' | 'parent' | 'member'
 
 export type LinkRelationship = 'parent' | 'guardian'
 
@@ -20,7 +20,7 @@ export type ChosenPlayer = {
 }
 
 export function isAccountKind(value: unknown): value is AccountKind {
-  return value === 'player' || value === 'parent'
+  return value === 'player' || value === 'parent' || value === 'member'
 }
 
 export function isLinkRelationship(value: unknown): value is LinkRelationship {
@@ -113,8 +113,21 @@ export function shouldSkipSplitwise(account: { isPlayer?: boolean; managed?: boo
   return account.isPlayer === false || account.managed === true
 }
 
-export function parentOnlyAccount(profile: { is_player?: boolean; is_guardian?: boolean } | null | undefined): boolean {
+export function parentOnlyAccount(profile: { is_player?: boolean; is_guardian?: boolean; is_supporter?: boolean } | null | undefined): boolean {
+  if (profile?.is_supporter === true) return false
   return profile?.is_player === false && profile?.is_guardian !== false
+}
+
+/** Approved club member: not a player, not a parent, club-wide read only. */
+export function supporterAccount(
+  profile: { is_player?: boolean; is_supporter?: boolean } | null | undefined,
+): boolean {
+  return profile?.is_supporter === true && profile?.is_player !== true
+}
+
+/** Child-side filters apply until someone chooses the whole-club view. */
+export function showingOneSide(input: { viewingChild: boolean; clubWide?: boolean }): boolean {
+  return input.viewingChild && input.clubWide !== true
 }
 
 export function showsStaffTools(

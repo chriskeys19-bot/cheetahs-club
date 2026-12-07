@@ -17,7 +17,7 @@ export type SignupInput = {
   password: string
   teamIds: string[]
   note: string | null
-  accountKind: 'player' | 'parent'
+  accountKind: 'player' | 'parent' | 'member'
   links: SignupLink[]
 }
 
@@ -25,7 +25,7 @@ export type SignupChoice = {
   teamIds: string[]
   note: string | null
   fullName: string | null
-  accountKind: 'player' | 'parent'
+  accountKind: 'player' | 'parent' | 'member'
   links: SignupLink[]
 }
 
@@ -112,10 +112,25 @@ export function cleanSignupLinks(value: unknown): SignupLink[] | null {
   return links
 }
 
-function accountKindOf(value: unknown): 'player' | 'parent' | null {
+function accountKindOf(value: unknown): 'player' | 'parent' | 'member' | null {
   if (value == null || value === '' || value === 'player') return 'player'
   if (value === 'parent') return 'parent'
+  if (value === 'member') return 'member'
   return null
+}
+
+export function accountKindFromFlags(flags: {
+  isPlayer?: boolean | null
+  isGuardian?: boolean | null
+  isSupporter?: boolean | null
+  note?: string | null
+}): 'player' | 'parent' | 'member' {
+  if (flags.isSupporter === true) return 'member'
+  if (flags.isPlayer === false && flags.isSupporter !== true) return 'parent'
+  const note = flags.note ?? ''
+  if (flags.isPlayer == null && note.startsWith('Club member')) return 'member'
+  if (flags.isPlayer == null && note.startsWith('Parent/guardian')) return 'parent'
+  return 'player'
 }
 
 export function parseSignupInput(body: unknown): { ok: true; value: SignupInput } | { ok: false; error: string } {
@@ -132,7 +147,19 @@ export function parseSignupInput(body: unknown): { ok: true; value: SignupInput 
   const note = cleanNote(record.note)
   if (!note.ok) return note
   const accountKind = accountKindOf(record.account_kind)
-  if (!accountKind) return { ok: false, error: 'Choose player or parent.' }
+  if (!accountKind) return { ok: false, error: 'Choose player, parent, or club member.' }
+  if (accountKind === 'member') {
+    if (Array.isArray(record.team_ids) && record.team_ids.length > 0) {
+      return { ok: false, error: 'Club members are not placed on a side.' }
+    }
+    if (Array.isArray(record.links) && record.links.length > 0) {
+      return { ok: false, error: 'A club member is not linked to one player.' }
+    }
+    return {
+      ok: true,
+      value: { email, fullName, password: record.password, teamIds: [], note: note.note, accountKind, links: [] },
+    }
+  }
   if (accountKind === 'parent') {
     const links = cleanSignupLinks(record.links)
     if (!links) return { ok: false, error: 'Choose the player you are signing up for.' }
@@ -155,7 +182,13 @@ export function parseSignupChoice(value: unknown): { ok: true; value: SignupChoi
     return { ok: false, error: 'Enter your full name.' }
   }
   const accountKind = accountKindOf(record.account_kind)
-  if (!accountKind) return { ok: false, error: 'Choose player or parent.' }
+  if (!accountKind) return { ok: false, error: 'Choose player, parent, or club member.' }
+  if (accountKind === 'member') {
+    if (Array.isArray(record.team_ids) && record.team_ids.length > 0) {
+      return { ok: false, error: 'Club members are not placed on a side.' }
+    }
+    return { ok: true, value: { teamIds: [], note: note.note, fullName, accountKind, links: [] } }
+  }
   if (accountKind === 'parent') {
     const links = cleanSignupLinks(record.links)
     if (!links) return { ok: false, error: 'Choose the player you are signing up for.' }
@@ -173,20 +206,23 @@ export function shouldNotifyApprover(input: {
   active: boolean
   teamIds: readonly string[]
   requestedTeamIds: readonly string[]
+  clubWide?: boolean
 }): boolean {
   if (!input.active) return false
   if (input.role === 'admin') return true
   if (input.role !== 'captain') return false
+  if (input.clubWide) return true
   return input.teamIds.some((teamId) => input.requestedTeamIds.includes(teamId))
 }
 
 export function approverIds(
   staff: readonly { id: string; role: string; active: boolean; teamIds: readonly string[] }[],
   requestedTeamIds: readonly string[],
+  clubWide = false,
 ): string[] {
   const ids: string[] = []
   for (const person of staff) {
-    if (!shouldNotifyApprover({ ...person, requestedTeamIds })) continue
+    if (!shouldNotifyApprover({ ...person, requestedTeamIds, clubWide })) continue
     if (!ids.includes(person.id)) ids.push(person.id)
   }
   return ids
@@ -249,6 +285,7 @@ export function approverMessage(input: {
   note: string | null
   reviewUrl: string
   fromName: string
+  accountKind?: 'player' | 'parent' | 'member'
 }): ClubMessage {
   const name = headerSafe(input.requesterName) || 'A new player'
   const email = headerSafe(input.requesterEmail)
@@ -258,25 +295,37 @@ export function approverMessage(input: {
   const fromName = headerSafe(input.fromName) || 'Cheetahs Cricket Club'
   const subject = 'New Cheetahs access request'
   const noteLine = note ? `Note: ${note}` : 'They did not leave a note.'
+  const asked =
+    input.accountKind === 'member'
+      ? `${name} (${email}) asked to join as a club member.`
+      : input.accountKind === 'parent'
+        ? `${name} (${email}) asked to join as a parent${input.teamNames.length > 0 ? ` for ${sides}` : ''}.`
+        : `${name} (${email}) asked to join ${sides}.`
+  const decide =
+    input.accountKind === 'member'
+      ? 'You can approve club-wide access, or reject it. They are not placed on a side. Nothing is shared with them until you decide.'
+      : input.accountKind === 'parent'
+        ? 'You can approve them as a parent, or reject it. They are not placed on a side. Nothing is shared with them until you decide.'
+        : 'You can approve it onto a side, or reject it. Nothing is shared with them until you decide.'
   const text = [
     'Hello,',
     '',
-    `${name} (${email}) asked to join ${sides}.`,
+    asked,
     noteLine,
     '',
     'Review the request:',
     reviewUrl,
     '',
-    'You can approve it onto a side, or reject it. Nothing is shared with them until you decide.',
+    decide,
     '',
     fromName,
   ].join('\n')
   const html = mailShell(
     'New access request',
-    `<p style="margin:0 0 12px;font-size:16px;line-height:1.5;"><strong>${escapeHtml(name)}</strong> (${escapeHtml(email)}) asked to join ${escapeHtml(sides)}.</p>
+    `<p style="margin:0 0 12px;font-size:16px;line-height:1.5;">${escapeHtml(asked)}</p>
                 <p style="margin:0 0 18px;font-size:16px;line-height:1.5;">${escapeHtml(noteLine)}</p>
                 <p style="margin:0 0 18px;"><a href="${escapeHtml(reviewUrl)}" style="display:inline-block;background:#D0A050;color:#202050;font-weight:700;text-decoration:none;padding:12px 18px;border-radius:999px;font-family:Arial,sans-serif;">Review the request</a></p>
-                <p style="margin:0;font-size:14px;line-height:1.5;">You can approve it onto a side, or reject it. Nothing is shared with them until you decide.</p>
+                <p style="margin:0;font-size:14px;line-height:1.5;">${escapeHtml(decide)}</p>
                 <p style="margin:18px 0 0;font-size:14px;color:#202050;">${escapeHtml(fromName)}</p>`,
   )
   return { subject, text, html }
@@ -289,6 +338,7 @@ export function decisionMessage(input: {
   roleName: string | null
   signInUrl: string
   fromName: string
+  accountKind?: 'player' | 'parent' | 'member'
 }): ClubMessage {
   const fromName = headerSafe(input.fromName) || 'Cheetahs Cricket Club'
   const signInUrl = headerSafe(input.signInUrl)
@@ -317,10 +367,16 @@ export function decisionMessage(input: {
   const teamName = headerSafe(input.teamName ?? '') || 'the club'
   const roleName = headerSafe(input.roleName ?? '') || 'player'
   const subject = "You're in at Cheetahs Cricket Club"
+  const granted =
+    input.accountKind === 'member'
+      ? 'Your request was approved. You can see schedules, results, announcements, and activities for the whole club.'
+      : input.accountKind === 'parent'
+        ? 'Your request was approved. You can follow your player. You are not placed on a side.'
+        : `Your request was approved. You are a ${roleName} with ${teamName}.`
   const text = [
     hello,
     '',
-    `Your request was approved. You are a ${roleName} with ${teamName}.`,
+    granted,
     'Sign in to open the clubhouse:',
     signInUrl,
     '',
@@ -329,7 +385,7 @@ export function decisionMessage(input: {
   const html = mailShell(
     "You're in",
     `<p style="margin:0 0 12px;font-size:16px;line-height:1.5;">${escapeHtml(hello)}</p>
-                <p style="margin:0 0 18px;font-size:16px;line-height:1.5;">Your request was approved. You are a ${escapeHtml(roleName)} with ${escapeHtml(teamName)}.</p>
+                <p style="margin:0 0 18px;font-size:16px;line-height:1.5;">${escapeHtml(granted)}</p>
                 <p style="margin:0 0 18px;"><a href="${escapeHtml(signInUrl)}" style="display:inline-block;background:#D0A050;color:#202050;font-weight:700;text-decoration:none;padding:12px 18px;border-radius:999px;font-family:Arial,sans-serif;">Sign in</a></p>
                 <p style="margin:0 0 12px;font-size:14px;line-height:1.5;">Or copy this link:<br /><a href="${escapeHtml(signInUrl)}" style="color:#202050;">${escapeHtml(signInUrl)}</a></p>
                 <p style="margin:18px 0 0;font-size:14px;color:#202050;">${escapeHtml(fromName)}</p>`,

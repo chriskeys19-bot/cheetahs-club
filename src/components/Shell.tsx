@@ -9,6 +9,7 @@ import { CopySignupLink } from './CopySignupLink.tsx'
 import { Crest } from './Crest.tsx'
 import { InstagramLink } from './InstagramLink.tsx'
 import { ChildSwitcher } from './ChildSwitcher.tsx'
+import { ClubScopeSwitcher } from './ClubScopeSwitcher.tsx'
 import { RoleBadge } from './RoleBadge.tsx'
 import { RoleSwitcher } from './RoleSwitcher.tsx'
 import { StreamsProvider } from './StreamsProvider.tsx'
@@ -114,6 +115,14 @@ function ShellFrame() {
             options={switchOptions}
             onChange={viewing.setSubjectId}
           />
+          {viewing.showClubSwitch ? (
+            <ClubScopeSwitcher
+              placement="header"
+              clubWide={viewing.clubWide}
+              mineLabel={viewing.selfIsPlayer ? 'My side' : "Player’s side"}
+              onChange={viewing.setClubWide}
+            />
+          ) : null}
           <RoleSwitcher placement="header" />
           <div className="identity">
             <NavLink to="/profile" className="identity-name">
@@ -121,7 +130,7 @@ function ShellFrame() {
             </NavLink>
             <span className="identity-email">{email}</span>
           </div>
-          <RoleBadge role={profile?.role ?? null} />
+          <RoleBadge role={profile?.role ?? null} label={viewing.supporter ? 'Club member' : undefined} />
           <button type="button" className="sign-out" onClick={onSignOut} disabled={busy}>
             {busy ? 'Signing out…' : 'Sign out'}
           </button>
@@ -135,6 +144,14 @@ function ShellFrame() {
           options={switchOptions}
           onChange={viewing.setSubjectId}
         />
+        {viewing.showClubSwitch ? (
+          <ClubScopeSwitcher
+            placement="menu"
+            clubWide={viewing.clubWide}
+            mineLabel={viewing.selfIsPlayer ? 'My side' : "Player’s side"}
+            onChange={viewing.setClubWide}
+          />
+        ) : null}
         <div className="shell-nav-links">
           <NavLink to="/" end>
             Home
@@ -144,6 +161,7 @@ function ShellFrame() {
           <NavLink to="/schedules">Schedules</NavLink>
           <NavLink to="/streams">Streams</NavLink>
           <NavLink to="/polls">Polls</NavLink>
+          {viewing.supporter ? null : (
           <NavLink
             to="/dues"
             aria-label={isAdmin && clarificationCount > 0 ? `Dues, ${clarificationCount} clarifications` : 'Dues'}
@@ -153,6 +171,7 @@ function ShellFrame() {
               <span className="nav-count">{clarificationCount > 99 ? '99+' : clarificationCount}</span>
             ) : null}
           </NavLink>
+          )}
           <NavLink to="/feedback">Feedback</NavLink>
           {staff ? <NavLink to="/admin/members">Members</NavLink> : null}
           {staff ? <NavLink to="/invites">Invites</NavLink> : null}
@@ -166,6 +185,17 @@ function ShellFrame() {
           <NavLink to="/admin">Admin</NavLink>
         </div>
       </nav>
+      {viewing.clubWide && viewing.showClubSwitch ? (
+        <div className="view-banner" role="status">
+          <p>
+            <span className="view-banner-chip">Whole club</span>
+            <span className="view-banner-note">Schedules and announcements include every side.</span>
+          </p>
+          <button type="button" className="view-banner-reset" onClick={() => viewing.setClubWide(false)}>
+            {viewing.selfIsPlayer ? 'My side' : "Player’s side"}
+          </button>
+        </div>
+      ) : null}
       {viewRole && accountProfile ? (
         <div className="view-banner" role="status">
           <p>

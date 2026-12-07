@@ -6,6 +6,7 @@ import { Crest } from '../components/Crest.tsx'
 import { Splash } from '../components/Splash.tsx'
 import { requestAccess } from '../lib/access.ts'
 import { PlayerPicker } from '../components/PlayerPicker.tsx'
+import { clubFeaturesReady, clubUnavailableMessage } from '../lib/clubMembers.ts'
 import { guardianUnavailableMessage, type AccountKind, type ChosenPlayer, type LinkRelationship } from '../lib/guardians.ts'
 import { claimParentSignup, guardianFeaturesReady } from '../lib/guardianStore.ts'
 import { clearInviteToken, rememberSignup, startGoogleSignIn } from '../lib/googleAuth.ts'
@@ -34,11 +35,15 @@ export function SignupPage() {
   const [players, setPlayers] = useState<ChosenPlayer[]>([])
   const [relationship, setRelationship] = useState<LinkRelationship>('parent')
   const [parentsReady, setParentsReady] = useState<boolean | null>(null)
+  const [clubReady, setClubReady] = useState<boolean | null>(null)
 
   useEffect(() => {
     let cancelled = false
     guardianFeaturesReady().then((ready) => {
       if (!cancelled) setParentsReady(ready)
+    })
+    clubFeaturesReady().then((ready) => {
+      if (!cancelled) setClubReady(ready)
     })
     return () => {
       cancelled = true
@@ -70,16 +75,18 @@ export function SignupPage() {
     return name
   }
 
-  function parentBlocked(): string | null {
-    if (kind !== 'parent') return null
-    if (parentsReady !== true) return guardianUnavailableMessage()
-    if (players.length < 1) return 'Choose the player you are signing up for.'
+  function kindBlocked(): string | null {
+    if (kind === 'parent') {
+      if (parentsReady !== true) return guardianUnavailableMessage()
+      if (players.length < 1) return 'Choose the player you are signing up for.'
+    }
+    if (kind === 'member' && clubReady !== true) return clubUnavailableMessage()
     return null
   }
 
   async function onGoogle() {
     if (busy || googleBusy) return
-    const blocked = parentBlocked()
+    const blocked = kindBlocked()
     if (blocked) {
       setError(blocked)
       return
@@ -97,11 +104,11 @@ export function SignupPage() {
     setError(null)
     clearInviteToken()
     rememberSignup({
-      teamIds: kind === 'parent' ? [] : selected,
+      teamIds: kind === 'player' ? selected : [],
       note: note.trim(),
       fullName: name,
       accountKind: kind,
-      links: players.map((player) => ({ playerId: player.id, code: null, relationship })),
+      links: kind === 'parent' ? players.map((player) => ({ playerId: player.id, code: null, relationship })) : [],
     })
     const message = await startGoogleSignIn(null)
     if (message) {
@@ -131,7 +138,7 @@ export function SignupPage() {
       setError('Those passwords do not match.')
       return
     }
-    const blocked = parentBlocked()
+    const blocked = kindBlocked()
     if (blocked) {
       setError(blocked)
       return
@@ -142,18 +149,19 @@ export function SignupPage() {
     }
     setBusy(true)
     setError(null)
-    const links = players.map((player) => ({ playerId: player.id, code: null as string | null, relationship }))
+    const links = kind === 'parent' ? players.map((player) => ({ playerId: player.id, code: null as string | null, relationship })) : []
     const result = await requestAccess({
       email: nextEmail,
       fullName: name,
       password,
-      teamIds: kind === 'parent' ? [] : selected,
+      teamIds: kind === 'player' ? selected : [],
       note: note.trim(),
       accountKind: kind,
       links,
     })
     if (result.error) {
-      setError(result.error)
+      const stale = kind === 'member' && /player or parent/i.test(result.error)
+      setError(stale ? clubUnavailableMessage() : result.error)
       setBusy(false)
       return
     }
@@ -173,8 +181,7 @@ export function SignupPage() {
           <p className="hero-kicker">Request access</p>
           <h1>Cheetahs Cricket Club</h1>
           <p className="hero-copy">
-            Tell us who you are and which side you want to join. A captain approves the request
-            before you can see the clubhouse.
+            Tell us who you are. A captain or admin approves the request before you can see the clubhouse.
           </p>
         </div>
       </section>
@@ -208,6 +215,16 @@ export function SignupPage() {
               />
               <span>Parent / guardian</span>
             </label>
+            <label className="choice">
+              <input
+                type="radio"
+                name="accountKind"
+                value="member"
+                checked={kind === 'member'}
+                onChange={() => setKind('member')}
+              />
+              <span>Club member / supporter</span>
+            </label>
           </fieldset>
           {kind === 'parent' ? (
             <div>
@@ -230,6 +247,21 @@ export function SignupPage() {
               />
             </div>
           ) : null}
+          {kind === 'member' ? (
+            <div>
+              <h3>Club-wide access</h3>
+              <p className="fine-print">
+                For supporters, volunteers, alumni, family who are not linked to one player, and sponsors. You see
+                every side’s schedule and results, club announcements, and activities. You can send feedback and vote
+                in club polls. You are not placed on a side, not charged dues, and not added to Splitwise.
+              </p>
+              {clubReady === false ? (
+                <p className="banner banner-error" role="alert">
+                  {clubUnavailableMessage()}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           {kind === 'player' ? (
           <fieldset className="choice-list">
             <legend>Sides</legend>
@@ -248,10 +280,14 @@ export function SignupPage() {
               </label>
             ))}
           </fieldset>
-          ) : (
+          ) : kind === 'parent' ? (
             <p className="fine-print">
               Parents are not placed on a side and are not charged dues. Captains of your player’s side approve the
               request.
+            </p>
+          ) : (
+            <p className="fine-print">
+              An admin or any captain can approve this. There is no side to join.
             </p>
           )}
           <label htmlFor={nameId}>Full name</label>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../auth/useAuth.ts'
+import { showingOneSide } from '../lib/guardians.ts'
 import { useViewing } from './viewing-context.ts'
 import { loadTeams } from '../lib/teams.ts'
 import {
@@ -45,8 +46,9 @@ export function MonthCalendar({ revision }: { revision: number }) {
   const [error, setError] = useState<string | null>(null)
   const requestKey = `${cursor.year}-${cursor.month}-${revision}-${userId ?? ''}`
   const loading = Boolean(userId) && loadedKey !== requestKey
+  const oneSide = showingOneSide(viewing)
   useEffect(() => {
-    if (!viewing.viewingChild) return
+    if (!oneSide) return
     let cancelled = false
     loadTeams().then(({ teams }) => {
       if (cancelled) return
@@ -59,10 +61,10 @@ export function MonthCalendar({ revision }: { revision: number }) {
     return () => {
       cancelled = true
     }
-  }, [viewing.viewingChild, viewing.teamIds])
+  }, [oneSide, viewing.teamIds])
 
   const loadedItems = loadedKey === requestKey ? items : []
-  const visibleItems = viewing.viewingChild
+  const visibleItems = oneSide
     ? loadedItems.filter(
         (item) => !item.sideLabel || item.sideLabel === 'Club-wide' || childSides.includes(item.sideLabel),
       )
