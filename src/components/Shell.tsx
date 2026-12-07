@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/useAuth.ts'
 import { onAccessChanged, pendingAccessCount } from '../lib/access.ts'
@@ -15,6 +15,36 @@ import { StreamsProvider } from './StreamsProvider.tsx'
 import { useViewing } from './viewing-context.ts'
 import { ViewingProvider } from './ViewingProvider.tsx'
 
+type NavEdges = { left: boolean; right: boolean }
+
+function readNavEdges(el: HTMLElement): NavEdges {
+  const max = el.scrollWidth - el.clientWidth
+  return {
+    left: el.scrollLeft > 8,
+    right: max - el.scrollLeft > 8,
+  }
+}
+
+function scrollNavTabs(scroller: HTMLElement | null, direction: -1 | 1) {
+  if (!scroller) return
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const amount = Math.max(120, Math.round(scroller.clientWidth * 0.72)) * direction
+  scroller.scrollBy({ left: amount, behavior: reduced ? 'auto' : 'smooth' })
+}
+
+/** Center the active tab in the horizontal row without scrolling the page. */
+function centerActiveTab(scroller: HTMLElement) {
+  const active = scroller.querySelector<HTMLElement>('a.active')
+  if (!active) return
+  const scrollerBox = scroller.getBoundingClientRect()
+  const activeBox = active.getBoundingClientRect()
+  const delta = activeBox.left - scrollerBox.left - (scrollerBox.width - activeBox.width) / 2
+  const max = Math.max(0, scroller.scrollWidth - scroller.clientWidth)
+  const next = Math.min(Math.max(0, scroller.scrollLeft + delta), max)
+  if (Math.abs(next - scroller.scrollLeft) < 2) return
+  scroller.scrollTo({ left: next, behavior: 'auto' })
+}
+
 export function Shell() {
   return (
     <ViewingProvider>
@@ -24,7 +54,7 @@ export function Shell() {
 }
 
 function ShellFrame() {
-  const { session, profile, accountProfile, viewRole, setViewRole, canSwitchRole, signOut } = useAuth()
+  const { session, profile, accountProfile, viewRole, setViewRole, signOut } = useAuth()
   const viewing = useViewing()
   const navigate = useNavigate()
   const location = useLocation()
@@ -34,6 +64,9 @@ function ShellFrame() {
   const [clarificationCount, setClarificationCount] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [navEdges, setNavEdges] = useState<NavEdges>({ left: false, right: false })
+  const chromeRef = useRef<HTMLDivElement>(null)
+  const linksRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!staff) return
     let cancelled = false
@@ -70,6 +103,54 @@ function ShellFrame() {
     }
   }, [isAdmin, location.pathname])
 
+  useLayoutEffect(() => {
+    const chrome = chromeRef.current
+    if (!chrome) return
+    const query = window.matchMedia('(max-width: 767px)')
+    const apply = () => {
+      if (!query.matches) {
+        document.documentElement.style.removeProperty('--shell-chrome-offset')
+        return
+      }
+      const height = Math.ceil(chrome.getBoundingClientRect().height)
+      document.documentElement.style.setProperty('--shell-chrome-offset', `${height + 12}px`)
+    }
+    apply()
+    const observer = new ResizeObserver(apply)
+    observer.observe(chrome)
+    query.addEventListener('change', apply)
+    return () => {
+      observer.disconnect()
+      query.removeEventListener('change', apply)
+      document.documentElement.style.removeProperty('--shell-chrome-offset')
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    const el = linksRef.current
+    if (!el) return
+    if (window.matchMedia('(max-width: 767px)').matches) centerActiveTab(el)
+    setNavEdges(readNavEdges(el))
+  }, [location.pathname, staff, isAdmin, accessCount, clarificationCount])
+
+  useEffect(() => {
+    const el = linksRef.current
+    if (!el) return
+    const update = () => setNavEdges((prev) => {
+      const next = readNavEdges(el)
+      return prev.left === next.left && prev.right === next.right ? prev : next
+    })
+    update()
+    el.addEventListener('scroll', update, { passive: true })
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    for (const child of el.children) observer.observe(child)
+    return () => {
+      el.removeEventListener('scroll', update)
+      observer.disconnect()
+    }
+  }, [staff, isAdmin, accessCount, clarificationCount])
+
   const email = session?.user.email ?? null
   const name = displayName(profile, email)
   const switchOptions = viewing.wards.length
@@ -95,7 +176,8 @@ function ShellFrame() {
   }
 
   return (
-    <div className={canSwitchRole ? 'shell shell-preview' : 'shell'}>
+    <div className="shell">
+      <div className="shell-chrome" ref={chromeRef}>
       <header className="topbar">
         <div className="topbar-brand">
           <NavLink to="/" className="brand" end>
@@ -135,7 +217,16 @@ function ShellFrame() {
           options={switchOptions}
           onChange={viewing.setSubjectId}
         />
-        <div className="shell-nav-links">
+        <div
+          className={`shell-nav-scroll${navEdges.left ? ' is-overflow-left' : ''}${navEdges.right ? ' is-overflow-right' : ''}`}
+        >
+          <button
+            type="button"
+            className="shell-nav-cue shell-nav-cue-left"
+            aria-label="Show earlier tabs"
+            onClick={() => scrollNavTabs(linksRef.current, -1)}
+          />
+          <div className="shell-nav-links" ref={linksRef}>
           <NavLink to="/" end>
             Home
           </NavLink>
@@ -164,8 +255,16 @@ function ShellFrame() {
           ) : null}
           {staff ? <CopySignupLink /> : null}
           <NavLink to="/admin">Admin</NavLink>
+          </div>
+          <button
+            type="button"
+            className="shell-nav-cue shell-nav-cue-right"
+            aria-label="Show later tabs"
+            onClick={() => scrollNavTabs(linksRef.current, 1)}
+          />
         </div>
       </nav>
+      </div>
       {viewRole && accountProfile ? (
         <div className="view-banner" role="status">
           <p>

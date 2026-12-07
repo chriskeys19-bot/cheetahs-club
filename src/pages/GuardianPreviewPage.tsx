@@ -62,6 +62,7 @@ export function GuardianPreviewPage() {
   const [subjectId, setSubjectId] = useState(CHILD)
   return (
     <div className="shell">
+      <div className="shell-chrome">
       <header className="topbar">
         <div className="topbar-brand">
           <span className="brand">
@@ -99,6 +100,7 @@ export function GuardianPreviewPage() {
           onChange={setSubjectId}
         />
       </nav>
+      </div>
       <main className="shell-main">
         <div className="page">
           <header className="page-intro">
