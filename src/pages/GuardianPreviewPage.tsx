@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ChildSwitcher } from '../components/ChildSwitcher.tsx'
+import { ClubScopeSwitcher } from '../components/ClubScopeSwitcher.tsx'
 import { Crest } from '../components/Crest.tsx'
 import { DuesBalanceActions } from '../components/DuesBalanceActions.tsx'
 import { GuardianDesk } from '../components/GuardianDesk.tsx'
@@ -60,6 +61,7 @@ const response: PlayerResponse = {
 /** Dev-only render of the parent screens. The live clubhouse uses the same components. */
 export function GuardianPreviewPage() {
   const [subjectId, setSubjectId] = useState(CHILD)
+  const [clubWide, setClubWide] = useState(false)
   return (
     <div className="shell">
       <div className="shell-chrome">
@@ -83,6 +85,12 @@ export function GuardianPreviewPage() {
             ]}
             onChange={setSubjectId}
           />
+          <ClubScopeSwitcher
+            placement="header"
+            clubWide={clubWide}
+            mineLabel="My side"
+            onChange={setClubWide}
+          />
           <div className="identity">
             <span className="identity-name">Priya Shah</span>
           </div>
@@ -99,6 +107,7 @@ export function GuardianPreviewPage() {
           ]}
           onChange={setSubjectId}
         />
+        <ClubScopeSwitcher placement="menu" clubWide={clubWide} mineLabel="My side" onChange={setClubWide} />
       </nav>
       </div>
       <main className="shell-main">

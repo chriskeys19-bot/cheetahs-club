@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useAuth } from '../auth/useAuth.ts'
-import { chooseViewingId, VIEWING_STORAGE_KEY } from '../lib/guardians.ts'
+import { clubFeaturesReady } from '../lib/clubMembers.ts'
+import { chooseViewingId, supporterAccount, VIEWING_STORAGE_KEY } from '../lib/guardians.ts'
 import { loadGuardianOverview, type GuardianOverview } from '../lib/guardianStore.ts'
 import { ViewingContext } from './viewing-context.ts'
 
@@ -9,6 +10,24 @@ function readStored(): string | null {
     return localStorage.getItem(VIEWING_STORAGE_KEY)
   } catch {
     return null
+  }
+}
+
+const CLUB_SCOPE_KEY = 'cheetahs.club-scope'
+
+function readClubWide(): boolean {
+  try {
+    return localStorage.getItem(CLUB_SCOPE_KEY) === 'club'
+  } catch {
+    return false
+  }
+}
+
+function writeClubWide(clubWide: boolean) {
+  try {
+    localStorage.setItem(CLUB_SCOPE_KEY, clubWide ? 'club' : 'side')
+  } catch {
+    // The header still works for this visit.
   }
 }
 
@@ -28,9 +47,23 @@ export function ViewingProvider({ children }: { children: ReactNode }) {
   const [unavailable, setUnavailable] = useState(false)
   const [ready, setReady] = useState(false)
   const [subjectId, setSubjectIdState] = useState<string | null>(null)
+  const [clubChoice, setClubChoice] = useState(false)
+  const [clubReady, setClubReady] = useState(false)
   const [token, setToken] = useState(0)
 
   const reload = useCallback(() => setToken((value) => value + 1), [])
+
+  useEffect(() => {
+    let cancelled = false
+    clubFeaturesReady().then((ready) => {
+      if (cancelled) return
+      setClubReady(ready)
+      if (ready) setClubChoice(readClubWide())
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [profileReady, selfId])
 
   useEffect(() => {
     if (!profileReady || !selfId || accountProfile?.access_status === 'pending') {
@@ -67,12 +100,20 @@ export function ViewingProvider({ children }: { children: ReactNode }) {
     [selfId],
   )
 
+  const setClubWide = useCallback((next: boolean) => {
+    setClubChoice(next)
+    writeClubWide(next)
+  }, [])
+
   const value = useMemo(() => {
     const selfIsPlayer = overview ? overview.isPlayer : accountProfile?.is_player !== false
+    const supporter = supporterAccount(accountProfile)
     const ward = overview?.wards.find((item) => item.id === subjectId) ?? null
     const viewingChild = Boolean(ward && ward.id !== selfId)
     const subjectName = viewingChild ? ward?.fullName ?? null : accountProfile?.full_name ?? null
     const teamIds = viewingChild ? ward?.teamIds ?? [] : []
+    const showClubSwitch = clubReady && !supporter && (selfIsPlayer || (overview?.wards.length ?? 0) > 0 || accountProfile?.is_guardian === true)
+    const clubWide = supporter || (showClubSwitch && clubChoice)
     return {
       ready,
       unavailable,
@@ -83,10 +124,14 @@ export function ViewingProvider({ children }: { children: ReactNode }) {
       selfIsPlayer,
       wards: overview?.wards ?? [],
       overview,
+      clubWide,
+      showClubSwitch,
+      supporter,
       setSubjectId,
+      setClubWide,
       reload,
     }
-  }, [accountProfile?.full_name, accountProfile?.is_player, overview, ready, reload, selfId, setSubjectId, subjectId, unavailable])
+  }, [accountProfile, clubChoice, clubReady, overview, ready, reload, selfId, setClubWide, setSubjectId, subjectId, unavailable])
 
   return <ViewingContext.Provider value={value}>{children}</ViewingContext.Provider>
 }

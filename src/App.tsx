@@ -26,6 +26,7 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage.tsx'
 import { PollsPage } from './pages/PollsPage.tsx'
 import { SchedulesPage } from './pages/SchedulesPage.tsx'
 import { GameCardPreviewPage } from './pages/GameCardPreviewPage.tsx'
+import { ClubMemberPreviewPage } from './pages/ClubMemberPreviewPage.tsx'
 import { GuardianPreviewPage } from './pages/GuardianPreviewPage.tsx'
 import { StreamPreviewPage } from './pages/StreamPreviewPage.tsx'
 import { StreamsPage } from './pages/StreamsPage.tsx'
@@ -81,7 +82,8 @@ export default function App() {
       window.location.pathname.startsWith('/dev/game-cards') ||
       window.location.pathname.startsWith('/dev/sheet-dues') ||
       window.location.pathname.startsWith('/dev/payment-reports') ||
-      window.location.pathname.startsWith('/dev/guardians'))
+      window.location.pathname.startsWith('/dev/guardians') ||
+      window.location.pathname.startsWith('/dev/club-member'))
   ) {
     return (
       <BrowserRouter>
@@ -91,6 +93,7 @@ export default function App() {
           <Route path="/dev/sheet-dues" element={<SheetDuesPreviewPage />} />
           <Route path="/dev/payment-reports" element={<PaymentReportsPreviewPage />} />
           <Route path="/dev/guardians" element={<GuardianPreviewPage />} />
+          <Route path="/dev/club-member" element={<ClubMemberPreviewPage />} />
         </Routes>
       </BrowserRouter>
     )
@@ -109,6 +112,7 @@ export default function App() {
           {import.meta.env.DEV ? <Route path="/dev/sheet-dues" element={<SheetDuesPreviewPage />} /> : null}
           {import.meta.env.DEV ? <Route path="/dev/payment-reports" element={<PaymentReportsPreviewPage />} /> : null}
           {import.meta.env.DEV ? <Route path="/dev/guardians" element={<GuardianPreviewPage />} /> : null}
+          {import.meta.env.DEV ? <Route path="/dev/club-member" element={<ClubMemberPreviewPage />} /> : null}
           {import.meta.env.DEV ? (
             <Route element={<AnnouncementPreviewFrame />}>
               <Route path="/dev/announcements" element={<AnnouncementPreviewPage />} />

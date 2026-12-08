@@ -13,6 +13,8 @@ export type Profile = {
   /** Missing means the guardian migration is not applied. False is a parent-only account. */
   is_player?: boolean
   is_guardian?: boolean
+  /** Missing means the club-member migration is not applied. True is a club-wide supporter. */
+  is_supporter?: boolean
   managed?: boolean
   player_code?: string | null
 }
@@ -73,6 +75,7 @@ export type ClubMember = {
   role: ClubRole
   is_player?: boolean
   is_guardian?: boolean
+  is_supporter?: boolean
   managed?: boolean
   player_code?: string | null
 }

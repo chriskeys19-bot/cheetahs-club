@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 import { useAuth } from '../auth/useAuth.ts'
 import { useViewing } from '../components/viewing-context.ts'
+import { supporterAccount } from '../lib/guardians.ts'
 import { AssessDuesForm } from '../components/AssessDuesForm.tsx'
 import { ExpenseForm } from '../components/ExpenseForm.tsx'
 import { RoleNote } from '../components/RoleNote.tsx'
@@ -262,6 +263,18 @@ export function DuesPage() {
     return sum + amountStillOpen(row.amount, tallyPayments(payments, row.id).confirmed)
   }, 0)
   const expenseTotal = (desk?.expenses ?? []).reduce((sum, row) => sum + (row.archived_at ? 0 : row.amount), 0)
+
+  if (supporterAccount(accountProfile)) {
+    return (
+      <div className="page">
+        <header className="page-intro">
+          <p className="kicker">Clubhouse</p>
+          <h1>Dues</h1>
+          <p className="lede">Club members are not charged dues and cannot see anyone’s balance.</p>
+        </header>
+      </div>
+    )
+  }
 
   return (
     <div className="page dues-desk">

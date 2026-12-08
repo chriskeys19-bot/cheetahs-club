@@ -95,6 +95,22 @@ Deno.serve(async (req: Request) => {
     const prefix = names.length > 0 ? `Parent/guardian of ${names.join(', ')}.` : 'Parent/guardian.'
     note = [prefix, note].filter((part) => part && part.trim()).join(' ').slice(0, 500)
   }
+  if (parsed.value.accountKind === 'member') {
+    const registered = await admin.rpc('register_supporter_signup', { p_user_id: user.id })
+    if (registered.error) {
+      console.error('club member signup was not saved', registered.error.code ?? 'empty')
+      await admin.auth.admin.deleteUser(user.id)
+      const message = registered.error.message ?? ''
+      if (/schema cache|register_supporter_signup|does not exist/i.test(message)) {
+        return json(req, 503, {
+          error: 'Club member accounts are not available yet. Ask a captain, or sign up as a player.',
+        })
+      }
+      return json(req, 500, { error: 'The club member request could not be saved. Try again in a moment.' })
+    }
+    teamIds = []
+    note = ['Club member.', note].filter((part) => part && part.trim()).join(' ').slice(0, 500)
+  }
   const recorded = await admin.rpc('create_access_request', {
     p_user_id: user.id,
     p_note: note,

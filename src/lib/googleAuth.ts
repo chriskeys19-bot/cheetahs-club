@@ -29,7 +29,7 @@ export type StoredSignup = {
   teamIds: string[]
   note: string
   fullName: string
-  accountKind: 'player' | 'parent'
+  accountKind: 'player' | 'parent' | 'member'
   links: StoredSignupLink[]
 }
 
@@ -107,7 +107,7 @@ export function rememberSignup(value: StoredSignup): void {
     teamIds,
     note: value.note.slice(0, 500),
     fullName: value.fullName.slice(0, 80),
-    accountKind: value.accountKind === 'parent' ? 'parent' : 'player',
+    accountKind: value.accountKind === 'parent' ? 'parent' : value.accountKind === 'member' ? 'member' : 'player',
     links: cleanStoredLinks(value.links),
     at: Date.now(),
   })
@@ -128,13 +128,14 @@ export function readSignup(): StoredSignup | null {
       links?: unknown
     }
     if (typeof parsed.at !== 'number' || Date.now() - parsed.at > INVITE_MAX_AGE_MS) return null
-    const accountKind = parsed.accountKind === 'parent' ? 'parent' : 'player'
+    const accountKind = parsed.accountKind === 'parent' ? 'parent' : parsed.accountKind === 'member' ? 'member' : 'player'
     const links = cleanStoredLinks(parsed.links)
     const teamIds = Array.isArray(parsed.teamIds)
       ? parsed.teamIds.filter((id): id is string => typeof id === 'string' && TEAM_ID_PATTERN.test(id))
       : []
     if (accountKind === 'player' && teamIds.length < 1) return null
     if (accountKind === 'parent' && links.length < 1) return null
+    if (accountKind === 'member' && (teamIds.length > 0 || links.length > 0)) return null
     return {
       teamIds,
       note: typeof parsed.note === 'string' ? parsed.note : '',

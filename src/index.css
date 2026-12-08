@@ -984,7 +984,16 @@ a.identity-name:focus-visible {
   color: var(--color-badge-captain-fg);
 }
 
+.preview-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 16px 24px;
+}
+
 .role-player,
+.role-member,
 .role-pending {
   background: transparent;
   color: var(--color-badge-player-fg);
@@ -1456,6 +1465,8 @@ a:focus-visible {
   .shell-nav-scroll {
     display: flex;
     align-items: stretch;
+    --cover-left: 0px;
+    --cover-right: 0px;
   }
 
   .shell-nav-links {
@@ -1493,16 +1504,23 @@ a:focus-visible {
     border-left: 1px solid var(--color-border);
   }
 
-  .shell-nav-scroll.is-overflow-left .shell-nav-links {
-    mask-image: linear-gradient(to right, transparent, #000 22px);
+  .shell-nav-cue-left::after,
+  .shell-nav-cue-right::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: var(--color-surface-raised);
   }
 
-  .shell-nav-scroll.is-overflow-right .shell-nav-links {
-    mask-image: linear-gradient(to left, transparent, #000 22px);
+  .shell-nav-cue-left::after {
+    left: 100%;
+    width: var(--cover-left);
   }
 
-  .shell-nav-scroll.is-overflow-left.is-overflow-right .shell-nav-links {
-    mask-image: linear-gradient(to right, transparent, #000 22px, #000 calc(100% - 22px), transparent);
+  .shell-nav-cue-right::after {
+    right: 100%;
+    width: var(--cover-right);
   }
 
   .shell-nav-cue::before {
