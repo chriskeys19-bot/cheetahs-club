@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Crest } from '../components/Crest.tsx'
 import { ClubScopeSwitcher } from '../components/ClubScopeSwitcher.tsx'
@@ -157,9 +158,79 @@ function ApprovalPreview() {
   )
 }
 
+function PreviewTabs() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState({ left: false, right: false })
+  const [covers, setCovers] = useState({ left: 0, right: 0 })
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => {
+      const max = el.scrollWidth - el.clientWidth
+      const viewLeft = el.scrollLeft
+      const viewRight = viewLeft + el.clientWidth
+      let left = 0
+      let right = 0
+      for (const tab of el.querySelectorAll<HTMLElement>('a')) {
+        const start = tab.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft
+        const end = start + tab.getBoundingClientRect().width
+        if (start < viewLeft - 0.5 && end > viewLeft + 0.5) left = Math.max(left, Math.ceil(end - viewLeft))
+        if (start < viewRight - 0.5 && end > viewRight + 0.5) right = Math.max(right, Math.ceil(viewRight - start))
+      }
+      setEdges({ left: viewLeft > 8, right: max - viewLeft > 8 })
+      setCovers({ left, right })
+    }
+    measure()
+    void document.fonts.ready.then(measure)
+    el.addEventListener('scroll', measure, { passive: true })
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => {
+      el.removeEventListener('scroll', measure)
+      observer.disconnect()
+    }
+  }, [])
+
+  function nudge(direction: -1 | 1) {
+    const el = ref.current
+    if (!el) return
+    const tabs = [...el.querySelectorAll<HTMLElement>('a')]
+    const max = Math.max(0, el.scrollWidth - el.clientWidth)
+    const positions = [0, max, ...tabs.map((tab) => tab.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft)]
+    const next =
+      direction > 0
+        ? positions.find((pos) => pos > el.scrollLeft + 8)
+        : [...positions].reverse().find((pos) => pos < el.scrollLeft - 8)
+    if (next != null) el.scrollTo({ left: Math.min(max, Math.max(0, next)), behavior: 'auto' })
+  }
+
+  return (
+    <div
+      className={`shell-nav-scroll${edges.left ? ' is-overflow-left' : ''}${edges.right ? ' is-overflow-right' : ''}`}
+      style={{ '--cover-left': `${covers.left}px`, '--cover-right': `${covers.right}px` } as CSSProperties}
+    >
+      <button type="button" className="shell-nav-cue shell-nav-cue-left" aria-label="Show earlier tabs" onClick={() => nudge(-1)} />
+      <div className="shell-nav-links" ref={ref}>
+        <a href="#home" aria-current="page">
+          Home
+        </a>
+        <a href="#announcements">Announcements</a>
+        <a href="#activities">Activities</a>
+        <a href="#schedules">Schedules</a>
+        <a href="#streams">Streams</a>
+        <a href="#polls">Polls</a>
+        <a href="#feedback">Feedback</a>
+      </div>
+      <button type="button" className="shell-nav-cue shell-nav-cue-right" aria-label="Show later tabs" onClick={() => nudge(1)} />
+    </div>
+  )
+}
+
 function ClubPreview() {
   return (
     <div className="shell">
+      <div className="shell-chrome">
       <header className="topbar">
         <div className="topbar-brand">
           <span className="brand">
@@ -180,18 +251,10 @@ function ClubPreview() {
         </div>
       </header>
       <nav className="shell-nav" aria-label="Clubhouse">
-        <div className="shell-nav-links">
-          <a href="#home" aria-current="page">
-            Home
-          </a>
-          <a href="#announcements">Announcements</a>
-          <a href="#activities">Activities</a>
-          <a href="#schedules">Schedules</a>
-          <a href="#streams">Streams</a>
-          <a href="#polls">Polls</a>
-          <a href="#feedback">Feedback</a>
-        </div>
+        <ClubScopeSwitcher placement="menu" clubWide mineLabel="My side" onChange={() => {}} />
+        <PreviewTabs />
       </nav>
+      </div>
       <div className="view-banner" role="status">
         <p>
           <span className="view-banner-chip">Whole club</span>

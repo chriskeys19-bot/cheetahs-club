@@ -32,6 +32,23 @@ import { StreamPreviewPage } from './pages/StreamPreviewPage.tsx'
 import { StreamsPage } from './pages/StreamsPage.tsx'
 import { SetupNotice } from './pages/SetupNotice.tsx'
 
+// Dev-only. `?navpreview=1` renders the clubhouse shell on the real paths so the
+// mobile tabs can be checked without a signed-in session. A reload without the
+// query returns to the normal app.
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  const params = new URLSearchParams(window.location.search)
+  if (params.has('navpreview')) {
+    const role = params.get('as')
+    sessionStorage.setItem('cheetahs.navpreview', role === 'admin' || role === 'captain' ? role : 'player')
+  } else {
+    sessionStorage.removeItem('cheetahs.navpreview')
+  }
+}
+
+function devNavPreview(): boolean {
+  return import.meta.env.DEV && sessionStorage.getItem('cheetahs.navpreview') !== null
+}
+
 function SendRecoveryToReset() {
   const { authReady, passwordRecovery } = useAuth()
   const location = useLocation()
@@ -47,6 +64,18 @@ function SendRecoveryToReset() {
 }
 
 export default function App() {
+  if (devNavPreview()) {
+    return (
+      <BrowserRouter>
+        <Routes>
+          <Route element={<AnnouncementPreviewFrame />}>
+            <Route path="*" element={<AnnouncementPreviewPage />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    )
+  }
+
   if (
     import.meta.env.DEV &&
     (window.location.pathname.startsWith('/dev/stream-states') ||

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/useAuth.ts'
 import { onAccessChanged, pendingAccessCount } from '../lib/access.ts'
@@ -16,6 +16,95 @@ import { StreamsProvider } from './StreamsProvider.tsx'
 import { useViewing } from './viewing-context.ts'
 import { ViewingProvider } from './ViewingProvider.tsx'
 
+type NavEdges = { left: boolean; right: boolean }
+type NavCovers = { left: number; right: number }
+
+function tabElements(scroller: HTMLElement): HTMLElement[] {
+  return [...scroller.querySelectorAll<HTMLElement>('a, .nav-copy')]
+}
+
+function contentLeft(scroller: HTMLElement, el: HTMLElement): number {
+  const scrollerBox = scroller.getBoundingClientRect()
+  const elBox = el.getBoundingClientRect()
+  return elBox.left - scrollerBox.left + scroller.scrollLeft
+}
+
+function readNavEdges(el: HTMLElement): NavEdges {
+  const max = el.scrollWidth - el.clientWidth
+  return {
+    left: el.scrollLeft > 8,
+    right: max - el.scrollLeft > 8,
+  }
+}
+
+/** Width of any tab that is only partly inside the row, so the arrow can cover it. */
+function readNavCovers(scroller: HTMLElement): NavCovers {
+  const viewLeft = scroller.scrollLeft
+  const viewRight = viewLeft + scroller.clientWidth
+  let left = 0
+  let right = 0
+  for (const tab of tabElements(scroller)) {
+    const start = contentLeft(scroller, tab)
+    const end = start + tab.getBoundingClientRect().width
+    if (start < viewLeft - 0.5 && end > viewLeft + 0.5) left = Math.max(left, Math.ceil(end - viewLeft))
+    if (start < viewRight - 0.5 && end > viewRight + 0.5) right = Math.max(right, Math.ceil(viewRight - start))
+  }
+  return { left, right }
+}
+
+function snapPositions(scroller: HTMLElement): number[] {
+  const max = Math.max(0, scroller.scrollWidth - scroller.clientWidth)
+  const positions = [0, max]
+  for (const tab of tabElements(scroller)) {
+    positions.push(Math.min(max, Math.max(0, contentLeft(scroller, tab))))
+  }
+  return positions
+}
+
+function nearestSnap(scroller: HTMLElement): number {
+  const current = scroller.scrollLeft
+  let best = 0
+  let bestDist = Infinity
+  for (const pos of snapPositions(scroller)) {
+    const dist = Math.abs(pos - current)
+    if (dist < bestDist) {
+      best = pos
+      bestDist = dist
+    }
+  }
+  return best
+}
+
+function scrollNavTabs(scroller: HTMLElement | null, direction: -1 | 1) {
+  if (!scroller) return
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const current = scroller.scrollLeft
+  const positions = snapPositions(scroller).sort((a, b) => a - b)
+  const next =
+    direction > 0
+      ? positions.find((pos) => pos > current + 8)
+      : [...positions].reverse().find((pos) => pos < current - 8)
+  if (next == null) return
+  scroller.scrollTo({ left: next, behavior: reduced ? 'auto' : 'smooth' })
+}
+
+/** Bring the active tab fully into the row, aligned to a tab edge so nothing is cut off on the left. */
+function revealActiveTab(scroller: HTMLElement) {
+  const active = scroller.querySelector<HTMLElement>('a.active')
+  if (!active) {
+    const snap = nearestSnap(scroller)
+    if (Math.abs(snap - scroller.scrollLeft) > 1) scroller.scrollTo({ left: snap, behavior: 'auto' })
+    return
+  }
+  const width = scroller.clientWidth
+  const max = Math.max(0, scroller.scrollWidth - width)
+  const activeStart = Math.min(max, Math.max(0, contentLeft(scroller, active)))
+  const activeEnd = activeStart + active.getBoundingClientRect().width
+  const fitting = snapPositions(scroller).filter((pos) => activeStart >= pos - 1 && activeEnd <= pos + width + 1)
+  const target = fitting.length ? Math.max(...fitting) : activeStart
+  if (Math.abs(target - scroller.scrollLeft) > 1) scroller.scrollTo({ left: target, behavior: 'auto' })
+}
+
 export function Shell() {
   return (
     <ViewingProvider>
@@ -25,7 +114,7 @@ export function Shell() {
 }
 
 function ShellFrame() {
-  const { session, profile, accountProfile, viewRole, setViewRole, canSwitchRole, signOut } = useAuth()
+  const { session, profile, accountProfile, viewRole, setViewRole, signOut } = useAuth()
   const viewing = useViewing()
   const navigate = useNavigate()
   const location = useLocation()
@@ -35,6 +124,10 @@ function ShellFrame() {
   const [clarificationCount, setClarificationCount] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [navEdges, setNavEdges] = useState<NavEdges>({ left: false, right: false })
+  const [navCovers, setNavCovers] = useState<NavCovers>({ left: 0, right: 0 })
+  const chromeRef = useRef<HTMLDivElement>(null)
+  const linksRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!staff) return
     let cancelled = false
@@ -71,6 +164,73 @@ function ShellFrame() {
     }
   }, [isAdmin, location.pathname])
 
+  useLayoutEffect(() => {
+    const chrome = chromeRef.current
+    if (!chrome) return
+    const query = window.matchMedia('(max-width: 767px)')
+    const apply = () => {
+      if (!query.matches) {
+        document.documentElement.style.removeProperty('--shell-chrome-offset')
+        return
+      }
+      const height = Math.ceil(chrome.getBoundingClientRect().height)
+      document.documentElement.style.setProperty('--shell-chrome-offset', `${height + 12}px`)
+    }
+    apply()
+    const observer = new ResizeObserver(apply)
+    observer.observe(chrome)
+    query.addEventListener('change', apply)
+    return () => {
+      observer.disconnect()
+      query.removeEventListener('change', apply)
+      document.documentElement.style.removeProperty('--shell-chrome-offset')
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    const el = linksRef.current
+    if (!el) return
+    if (window.matchMedia('(max-width: 767px)').matches) revealActiveTab(el)
+    setNavEdges(readNavEdges(el))
+    setNavCovers(readNavCovers(el))
+  }, [location.pathname, staff, isAdmin, accessCount, clarificationCount])
+
+  useEffect(() => {
+    const el = linksRef.current
+    if (!el) return
+    const snapTimer = { id: 0 }
+    const update = () => {
+      setNavEdges((prev) => {
+        const next = readNavEdges(el)
+        return prev.left === next.left && prev.right === next.right ? prev : next
+      })
+      setNavCovers((prev) => {
+        const next = readNavCovers(el)
+        return prev.left === next.left && prev.right === next.right ? prev : next
+      })
+    }
+    const onScroll = () => {
+      update()
+      window.clearTimeout(snapTimer.id)
+      snapTimer.id = window.setTimeout(() => {
+        if (!window.matchMedia('(max-width: 767px)').matches) return
+        const snap = nearestSnap(el)
+        if (Math.abs(snap - el.scrollLeft) > 1) el.scrollTo({ left: snap, behavior: 'auto' })
+        update()
+      }, 140)
+    }
+    update()
+    el.addEventListener('scroll', onScroll, { passive: true })
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    for (const child of el.children) observer.observe(child)
+    return () => {
+      window.clearTimeout(snapTimer.id)
+      el.removeEventListener('scroll', onScroll)
+      observer.disconnect()
+    }
+  }, [staff, isAdmin, accessCount, clarificationCount])
+
   const email = session?.user.email ?? null
   const name = displayName(profile, email)
   const switchOptions = viewing.wards.length
@@ -96,7 +256,8 @@ function ShellFrame() {
   }
 
   return (
-    <div className={canSwitchRole ? 'shell shell-preview' : 'shell'}>
+    <div className="shell">
+      <div className="shell-chrome" ref={chromeRef}>
       <header className="topbar">
         <div className="topbar-brand">
           <NavLink to="/" className="brand" end>
@@ -152,7 +313,17 @@ function ShellFrame() {
             onChange={viewing.setClubWide}
           />
         ) : null}
-        <div className="shell-nav-links">
+        <div
+          className={`shell-nav-scroll${navEdges.left ? ' is-overflow-left' : ''}${navEdges.right ? ' is-overflow-right' : ''}`}
+          style={{ '--cover-left': `${navCovers.left}px`, '--cover-right': `${navCovers.right}px` } as CSSProperties}
+        >
+          <button
+            type="button"
+            className="shell-nav-cue shell-nav-cue-left"
+            aria-label="Show earlier tabs"
+            onClick={() => scrollNavTabs(linksRef.current, -1)}
+          />
+          <div className="shell-nav-links" ref={linksRef}>
           <NavLink to="/" end>
             Home
           </NavLink>
@@ -183,8 +354,16 @@ function ShellFrame() {
           ) : null}
           {staff ? <CopySignupLink /> : null}
           <NavLink to="/admin">Admin</NavLink>
+          </div>
+          <button
+            type="button"
+            className="shell-nav-cue shell-nav-cue-right"
+            aria-label="Show later tabs"
+            onClick={() => scrollNavTabs(linksRef.current, 1)}
+          />
         </div>
       </nav>
+      </div>
       {viewing.clubWide && viewing.showClubSwitch ? (
         <div className="view-banner" role="status">
           <p>

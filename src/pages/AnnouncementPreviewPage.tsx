@@ -9,6 +9,13 @@ import type { Announcement, ClubRole } from '../lib/types.ts'
 
 const PREVIEW_NOW = new Date('2026-12-05T20:00:00Z')
 
+function requestedRole(params: URLSearchParams): ClubRole {
+  const stored = import.meta.env.DEV ? sessionStorage.getItem('cheetahs.navpreview') : null
+  const requested = params.get('as') ?? stored
+  if (requested === 'admin' || requested === 'captain') return requested
+  return 'player'
+}
+
 function previewAuth(role: ClubRole): AuthValue {
   const profile = {
     id: 'preview-member',
@@ -79,8 +86,8 @@ const PREVIEW_ROWS: Announcement[] = [
 
 export function AnnouncementPreviewFrame() {
   const [params] = useSearchParams()
-  const staff = params.get('as') === 'captain'
-  const auth = useMemo(() => previewAuth(staff ? 'captain' : 'player'), [staff])
+  const role = requestedRole(params)
+  const auth = useMemo(() => previewAuth(role), [role])
   return (
     <AuthContext.Provider value={auth}>
       <Shell />
@@ -90,7 +97,7 @@ export function AnnouncementPreviewFrame() {
 
 export function AnnouncementPreviewPage() {
   const [params] = useSearchParams()
-  const staff = params.get('as') === 'captain'
+  const staff = requestedRole(params) !== 'player'
   const [editing, setEditing] = useState<Announcement | null>(null)
 
   return (
